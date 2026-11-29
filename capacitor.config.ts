@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: 'Anime Planner for AniList',
   webDir: 'www',
   // Never log plugin calls, not even in debug builds (task 3.4): the logs carried the AniList token in the
-  // Authorization header of every CapacitorHttp call (logcat on Android, the Xcode console on iOS).
+  // Authorization header of CapacitorHttp calls (measured in logcat on Android; iOS reads the same setting).
   loggingBehavior: 'none',
   plugins: {
     // fetch goes through the native HTTP stack on iOS and Android (task 3.3). AniList sends its 429 for signed-in
