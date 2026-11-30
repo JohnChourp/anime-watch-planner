@@ -32,41 +32,86 @@
     <p class="message" role="alert">{{ message }}</p>
     } @if (list.entries(); as entries) { @if (entries.length) {
     <div class="editor">
-      <label for="existing-title">Anime in your list</label>
-      <select
-        id="existing-title"
-        #titlePicker
-        [value]="selectedId() ?? ''"
-        (change)="selectedId.set(+titlePicker.value || null)"
+      <ion-segment
+        scrollable
+        aria-label="Lists by status"
+        [value]="tab()"
+        (ionChange)="chooseTab($any($event).detail.value)"
       >
-        <option value="">Choose a title</option>
-        @for (entry of entries; track entry.id) {
-        <option [value]="entry.id">{{ titleLabels().get(entry.media.id) }}</option>
+        @for (choice of statuses; track choice.value) {
+        <ion-segment-button [value]="choice.value">
+          <ion-label>{{ choice.label }} <span class="count">{{ counts().get(choice.value) ?? 0 }}</span></ion-label>
+        </ion-segment-button>
         }
-      </select>
-      @if (selected(); as entry) { @let edit = list.statusEdits().get(entry.id);
-      <fieldset>
-        <legend>Watch status</legend>
-        <div class="statuses">
-          @for (choice of statuses; track choice.value) {
-          <button
-            type="button"
-            [attr.aria-pressed]="entry.status === choice.value"
-            [disabled]="!auth.viewer() || !list.canSelectStatus(entry, choice.value)"
-            (click)="list.changeStatus(entry.id, choice.value)"
-          >
-            {{ choice.label }} @if (edit?.pending === choice.value) {
-            <ion-spinner name="dots" aria-hidden="true"></ion-spinner>
-            }
-          </button>
+      </ion-segment>
+      <ul class="cards" [attr.aria-label]="tabLabel()">
+        @for (entry of cards(); track entry.id) { @let title = titleLabels().get(entry.media.id); @let progress =
+        list.shownProgress(entry); @let open = entry.id === selectedId();
+        <li class="card" [class.open]="open">
+          <div class="card-row">
+            <button type="button" class="card-main" [attr.aria-expanded]="open" (click)="toggle(entry.id)">
+              @if (entry.media.cover) {
+              <img class="cover" [src]="entry.media.cover" alt="" loading="lazy" width="48" height="68" />
+              } @else {
+              <span class="cover" aria-hidden="true"></span>
+              }
+              <span class="card-text">
+                <span class="title">{{ title }}</span>
+                <span class="progress">{{ progressLabel(progress, entry.media.episodes) }}</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              class="step"
+              [attr.aria-label]="'Watched one more episode of ' + title"
+              [disabled]="!auth.viewer() || !canStep(entry, progress + 1)"
+              (click)="plusOne(entry)"
+            >
+              +1
+            </button>
+          </div>
+          @if (open) { @let edit = list.statusEdits().get(entry.id);
+          <div class="details">
+            <div class="episodes">
+              <button
+                type="button"
+                class="step"
+                [attr.aria-label]="'One episode less of ' + title"
+                [disabled]="!auth.viewer() || !canStep(entry, progress - 1)"
+                (click)="list.changeProgress(entry.id, progress - 1)"
+              >
+                −1
+              </button>
+              <span>Episodes watched</span>
+            </div>
+            <fieldset>
+              <legend>Watch status</legend>
+              <div class="statuses">
+                @for (choice of statuses; track choice.value) {
+                <button
+                  type="button"
+                  [attr.aria-pressed]="entry.status === choice.value"
+                  [disabled]="!auth.viewer() || !list.canSelectStatus(entry, choice.value)"
+                  (click)="list.changeStatus(entry.id, choice.value)"
+                >
+                  {{ choice.label }} @if (edit?.pending === choice.value) {
+                  <ion-spinner name="dots" aria-hidden="true"></ion-spinner>
+                  }
+                </button>
+                }
+              </div>
+            </fieldset>
+            <p class="feedback" role="status">
+              @if (!auth.viewer()) { Reconnect, then pull down to refresh before changing this title. } @else if
+              (!edit?.problem) { {{ edit?.message }} }
+            </p>
+          </div>
           }
-        </div>
-      </fieldset>
-      <p class="feedback" role="status">
-        @if (!auth.viewer()) { Reconnect, then pull down to refresh before changing this title. } @else if
-        (!edit?.problem) { {{ edit?.message }} }
-      </p>
-      }
+        </li>
+        } @empty {
+        <li class="empty">No anime in {{ tabLabel() }}.</li>
+        }
+      </ul>
     </div>
     } @else {
     <p>Your AniList anime list is empty.</p>

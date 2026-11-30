@@ -38,26 +38,140 @@
   margin-top: var(--app-space-4);
   text-align: start;
 
-  label,
   legend {
     font-weight: 600;
   }
 
-  select,
-  button {
+  ion-segment {
+    margin-bottom: var(--app-space-3);
+  }
+
+  ion-segment-button {
     min-height: var(--app-touch-min);
-    padding: var(--app-space-2) var(--app-space-3);
+  }
+
+  .count {
+    color: var(--ion-color-medium);
+    font-variant-numeric: tabular-nums;
+  }
+
+  button {
+    position: relative;
+    min-height: var(--app-touch-min);
+    padding: var(--app-space-2) var(--app-space-5);
     border: 1px solid var(--ion-color-medium);
     border-radius: var(--app-radius-s);
     background: var(--ion-background-color, white);
     color: var(--ion-text-color, black);
     font: inherit;
+    overflow-wrap: anywhere;
+    transition: transform var(--app-motion-short) var(--app-ease);
+
+    &:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    // The chosen status stays solid; only buttons that cannot be used fade.
+    &:disabled:not([aria-pressed='true']) {
+      opacity: 0.4;
+    }
   }
 
-  select {
-    display: block;
-    width: 100%;
-    margin-top: var(--app-space-2);
+  button[aria-pressed='true'] {
+    background: var(--ion-text-color, black);
+    color: var(--ion-background-color, white);
+    font-weight: 600;
+  }
+
+  .cards {
+    display: flex;
+    flex-direction: column;
+    gap: var(--app-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .card {
+    border: 1px solid var(--ion-color-step-150, rgba(127, 127, 127, 0.3));
+    border-radius: var(--app-radius-m);
+    background: var(--ion-item-background, var(--ion-background-color, white));
+    animation: app-fade-up var(--app-motion-medium) var(--app-ease) both;
+  }
+
+  .card-row {
+    display: flex;
+    align-items: center;
+    gap: var(--app-space-2);
+    padding: var(--app-space-2);
+  }
+
+  .card-main {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--app-space-3);
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: start;
+
+    &:active:not(:disabled) {
+      transform: none;
+      opacity: 0.7;
+    }
+  }
+
+  .cover {
+    flex: none;
+    width: 48px;
+    height: 68px;
+    border-radius: var(--app-radius-s);
+    background: var(--ion-color-step-100, rgba(127, 127, 127, 0.2));
+    object-fit: cover;
+  }
+
+  .card-text {
+    display: flex;
+    flex-direction: column;
+    gap: var(--app-space-1);
+    min-width: 0;
+  }
+
+  .title {
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .progress {
+    color: var(--ion-color-medium);
+    font-size: var(--app-font-caption);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .step {
+    flex: none;
+    min-width: var(--app-touch-min);
+    padding-inline: var(--app-space-3);
+    font-weight: 600;
+  }
+
+  .details {
+    padding: 0 var(--app-space-3) var(--app-space-2);
+    animation: app-fade-up var(--app-motion-short) var(--app-ease) both;
+  }
+
+  .episodes {
+    display: flex;
+    align-items: center;
+    gap: var(--app-space-3);
+  }
+
+  .empty {
+    padding: var(--app-space-5) 0;
+    color: var(--ion-color-medium);
+    text-align: center;
   }
 
   fieldset {
@@ -71,18 +185,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--app-space-2);
     margin: var(--app-space-2) 0;
-  }
-
-  button {
-    position: relative;
-    padding-inline: var(--app-space-5);
-    overflow-wrap: anywhere;
-  }
-
-  button[aria-pressed='true'] {
-    background: var(--ion-text-color, black);
-    color: var(--ion-background-color, white);
-    font-weight: 600;
   }
 
   ion-spinner {
