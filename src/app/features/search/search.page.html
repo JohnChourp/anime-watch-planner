@@ -1,0 +1,77 @@
+<ion-header [translucent]="true">
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/home" text="List"></ion-back-button>
+    </ion-buttons>
+    <ion-title>Add anime</ion-title>
+  </ion-toolbar>
+  <ion-toolbar>
+    <ion-searchbar
+      placeholder="Search AniList"
+      aria-label="Search AniList for an anime"
+      inputmode="search"
+      enterkeyhint="search"
+      [debounce]="debounce"
+      (ionInput)="onSearch($event.detail.value)"
+    ></ion-searchbar>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <section class="search">
+    @if (!canEdit()) {
+    <p class="hint">Reconnect to AniList, then pull down on your list to load it before adding anime.</p>
+    } @else if (text().trim().length < minLength) {
+    <p class="hint">Type at least {{ minLength }} letters of a title, a whole word works best.</p>
+    } @else if (search.state() === 'loading' && !search.results().length) {
+    <p class="hint" role="status"><ion-spinner name="crescent" aria-hidden="true"></ion-spinner> Searching…</p>
+    } @else if (search.message(); as message) {
+    <p class="message" role="alert">{{ message }}</p>
+    } @else if (search.state() === 'done' && !search.results().length) {
+    <p class="hint" role="status">No anime found. Try another word.</p>
+    } @if (canEdit() && text().trim().length >= minLength) {
+    <ul class="results" aria-label="Search results">
+      @for (media of search.results(); track media.id) { @let open = openId() === media.id; @let chosen =
+      current(media);
+      <li class="result" [class.open]="open">
+        <button type="button" class="summary" [attr.aria-expanded]="open" (click)="toggle(media)">
+          @if (media.cover) {
+          <img [src]="media.cover" alt="" loading="lazy" width="56" height="80" />
+          } @else {
+          <span class="cover" aria-hidden="true"></span>
+          }
+          <span class="text">
+            <span class="title">{{ titleOf(media) }}</span>
+            <span class="details">{{ detailsOf(media) }}</span>
+            @if (listed().has(media.id)) {
+            <span class="badge">In your list</span>
+            }
+          </span>
+        </button>
+        @if (open) {
+        <fieldset>
+          <legend>{{ listed().has(media.id) ? 'Watch status' : 'Add as' }}</legend>
+          <div class="statuses">
+            @for (choice of statuses; track choice.value) {
+            <button
+              type="button"
+              [attr.aria-pressed]="chosen === choice.value"
+              [disabled]="!selectable(media, choice.value)"
+              (click)="choose(media, choice.value)"
+            >
+              {{ choice.label }} @if (busy(media) && chosen === choice.value) {
+              <ion-spinner name="dots" aria-hidden="true"></ion-spinner>
+              }
+            </button>
+            }
+          </div>
+          <p class="feedback" role="status">{{ feedback(media) }}</p>
+        </fieldset>
+        }
+      </li>
+      }
+    </ul>
+    }
+    <p class="credit">Search results from AniList.</p>
+  </section>
+</ion-content>

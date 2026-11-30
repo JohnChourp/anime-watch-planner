@@ -4,13 +4,29 @@ import { App } from '@capacitor/app';
 import { UnauthorizedError } from '../auth/anilist-viewer';
 import { AuthService } from '../auth/auth.service';
 
-import { fetchChanges, fetchList, RateLimitedError, saveStatus, type ListEntry, type ListStatus } from './anilist-list';
+import {
+  addEntry,
+  fetchChanges,
+  fetchList,
+  RateLimitedError,
+  saveStatus,
+  type ListEntry,
+  type ListStatus,
+  type Media,
+} from './anilist-list';
 import { CACHE_VERSION, ListStore, type CachedList } from './list-store';
 
 /** The "monthly" refresh: a saved list older than this is fetched again in full. */
 export const LIST_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** A fresh list is checked for changes on start or resume, at most this often. */
 export const CHANGES_INTERVAL_MS = 15 * 60 * 1000;
+
+/** An anime from the search on its way into the list, by media id. */
+export interface AddEdit {
+  pending: ListStatus | null;
+  message: string;
+  problem?: boolean;
+}
 
 interface StatusEdit {
   mediaId: number;
@@ -52,6 +68,7 @@ export class ListService {
   readonly checkedAt = signal<number | null>(null);
   readonly refreshing = signal(false);
   readonly statusEdits = signal<ReadonlyMap<number, StatusEdit>>(new Map());
+  readonly addEdits = signal<ReadonlyMap<number, AddEdit>>(new Map());
   /** Confirmed edits missing from the device copy. Any successful whole-list write repairs them. */
   readonly unsavedMediaIds = signal<ReadonlySet<number>>(new Set());
   /** A short, plain message when the list could not be fetched. */
@@ -235,6 +252,112 @@ export class ListService {
     });
   }
 
+  /**
+   * Adds an anime found in the search with a status (task 4.1). One write, through the same queue and gate as the
+   * other edits; an anime already in the list changes its status instead. Until AniList answers, the anime cannot
+   * be added a second time.
+   */
+  async addToList(media: Media, status: ListStatus): Promise<void> {
+    const mediaId = media.id;
+    const listed = this.entries()?.find((item) => item.media.id === mediaId);
+    if (listed) return this.changeStatus(listed.id, status);
+    const userId = this.auth.viewer()?.id;
+    const token = this.auth.accessToken();
+    if (!userId || !token || this.cache()?.userId !== userId || this.auth.status() !== 'signedIn') return;
+    if (this.addEdits().get(mediaId)?.pending) return;
+    const generation = this.generation;
+    const sameSession = () =>
+      this.generation === generation &&
+      this.auth.status() === 'signedIn' &&
+      this.auth.viewer()?.id === userId &&
+      this.auth.accessToken() === token;
+    this.setAddEdit(mediaId, { pending: status, message: 'Adding to AniList…' });
+    let addedMeanwhile: ListEntry | undefined;
+    await this.run(async () => {
+      const cache = this.cache();
+      if (!sameSession() || !cache || cache.userId !== userId) {
+        this.setAddEdit(mediaId, null);
+        return;
+      }
+      // A refresh queued before this write may have brought the anime in already.
+      addedMeanwhile = cache.entries.find((item) => item.media.id === mediaId);
+      if (addedMeanwhile) {
+        this.setAddEdit(mediaId, null);
+        return;
+      }
+      const wasMarked = this.store.needsRefresh;
+      let storageBlocked = false;
+      let dispatched = false;
+      const send: typeof fetch = async (url, init) => {
+        if (!sameSession()) throw new Error('Add cancelled.');
+        try {
+          await this.store.markBeforeEdit();
+        } catch (error) {
+          storageBlocked = true;
+          throw error;
+        }
+        if (!sameSession()) throw new Error('Add cancelled.');
+        dispatched = true;
+        return this.fetchFn(url, init);
+      };
+      try {
+        const added = await addEntry(token, mediaId, status, send, {
+          onWait: (seconds) => {
+            if (sameSession()) {
+              this.setAddEdit(mediaId, { pending: status, message: `AniList is busy. Waiting ${seconds} s…` });
+            }
+          },
+        });
+        if (!sameSession()) return;
+        // Only this entry was checked, so the watermark stays where it was.
+        await this.save({ ...cache, entries: [...cache.entries.filter((item) => item.media.id !== mediaId), added] }, [
+          mediaId,
+        ]);
+        if (sameSession()) this.setAddEdit(mediaId, { pending: null, message: 'Added to your AniList list.' });
+      } catch (error) {
+        if (!sameSession()) return;
+        // A sent write whose answer was lost may still have been saved: keep the marker, so the next start
+        // fetches the whole list. A cancelled send, a 429 or a 401 changed nothing.
+        const unchanged = !dispatched || error instanceof RateLimitedError || error instanceof UnauthorizedError;
+        if (
+          unchanged &&
+          !wasMarked &&
+          this.store.needsRefresh &&
+          !this.unconfirmedWrites.size &&
+          !this.unsavedMediaIds().size
+        ) {
+          await this.store.clearMarker().catch(() => undefined); // If removal fails, the next launch rechecks.
+        }
+        if (!sameSession()) return;
+        if (error instanceof UnauthorizedError) {
+          this.setAddEdit(mediaId, null);
+          await this.auth.expire();
+          return;
+        }
+        const message = storageBlocked
+          ? 'Nothing was sent. Check device storage and try again.'
+          : error instanceof RateLimitedError
+            ? 'AniList is busy. Try again in a minute.'
+            : unchanged
+              ? 'Could not add this anime. Try again.'
+              : 'Could not confirm the add. Pull down on your list to refresh it before trying again.';
+        this.setAddEdit(mediaId, { pending: null, problem: true, message });
+      }
+    });
+    if (addedMeanwhile && addedMeanwhile.status !== status && sameSession()) {
+      await this.changeStatus(addedMeanwhile.id, status);
+    }
+  }
+
+  private setAddEdit(mediaId: number, edit: AddEdit | null): void {
+    this.addEdits.update((edits) => {
+      const next = new Map(edits);
+      if (edit) next.set(mediaId, edit);
+      else next.delete(mediaId);
+      return next;
+    });
+  }
+
   private setStatusEdit(id: number, edit: StatusEdit | null): void {
     this.statusEdits.update((edits) => {
       const next = new Map(edits);
@@ -276,6 +399,7 @@ export class ListService {
       if (cache && cache.userId !== viewerId) {
         this.unconfirmedWrites.clear();
         this.statusEdits.set(new Map());
+        this.addEdits.set(new Map());
         this.unsavedMediaIds.set(new Set());
         this.show(null);
         cache = null;
@@ -298,6 +422,7 @@ export class ListService {
     this.generation++;
     this.unconfirmedWrites.clear();
     this.statusEdits.set(new Map());
+    this.addEdits.set(new Map());
     this.unsavedMediaIds.set(new Set());
     this.loaded = false;
     this.show(null);

@@ -53,18 +53,20 @@ const MAX_CHUNKS = 20;
 /** A pause between chunks, so a big list does not trip AniList's burst limiter. */
 const CHUNK_PAUSE_MS = 1500;
 
+/** The anime fields the list and the search ask for (decided 2026-11-25: list fields only). */
+const MEDIA_FIELDS = `
+    id format episodes status season seasonYear
+    title { romaji english }
+    coverImage { large }
+    nextAiringEpisode { episode airingAt }`;
+
 /** The entry fields both queries ask for (decided 2026-11-25: list fields only). */
 const ENTRY_FIELDS = `
   id status progress repeat updatedAt
   startedAt { year month day }
   completedAt { year month day }
   score(format: POINT_10_DECIMAL)
-  media {
-    id format episodes status season seasonYear
-    title { romaji english }
-    coverImage { large }
-    nextAiringEpisode { episode airingAt }
-  }`;
+  media { ${MEDIA_FIELDS} }`;
 
 const QUERY = `query ($userId: Int, $chunk: Int, $perChunk: Int) {
   MediaListCollection(userId: $userId, type: ANIME, chunk: $chunk, perChunk: $perChunk, forceSingleCompletedList: true) {
@@ -84,6 +86,21 @@ const CHANGES_QUERY = `query ($userId: Int, $page: Int, $perPage: Int) {
     mediaList(userId: $userId, type: ANIME, sort: UPDATED_TIME_DESC) { ${ENTRY_FIELDS} }
   }
 }`;
+
+/** One anime as the list screens and the search show it. */
+export type Media = ListEntry['media'];
+
+/** One page of 20 results, no "more" (decided 2026-11-30, task 4.1). */
+export const SEARCH_PER_PAGE = 20;
+
+/** Best match first; titles for adults never appear (decided 2026-11-30, task 4.1). */
+const SEARCH_QUERY = `query ($search: String, $perPage: Int) {
+  Page(page: 1, perPage: $perPage) {
+    media(search: $search, type: ANIME, isAdult: false, sort: SEARCH_MATCH) { ${MEDIA_FIELDS} }
+  }
+}`;
+
+type RawMedia = NonNullable<RawEntry['media']>;
 
 interface RawEntry {
   id: number;
@@ -139,6 +156,51 @@ export async function saveStatus(
     throw new Error('AniList did not confirm the status change.');
   }
   return entry;
+}
+
+/** Adds an anime to the user's list with a status. AniList creates the entry and returns it with its new id. */
+export async function addEntry(
+  accessToken: string,
+  mediaId: number,
+  status: ListStatus,
+  fetchFn: typeof fetch,
+  options: GateOptions = {},
+): Promise<ListEntry> {
+  const mutation = `mutation ($mediaId: Int!, $status: MediaListStatus!) {
+    SaveMediaListEntry(mediaId: $mediaId, status: $status) { ${ENTRY_FIELDS} }
+  }`;
+  const data = await post<{ SaveMediaListEntry?: RawEntry | null }>(
+    accessToken,
+    mutation,
+    { mediaId, status },
+    fetchFn,
+    options,
+  );
+  const raw = data.SaveMediaListEntry;
+  const entry = raw && toEntry(raw);
+  if (!entry || entry.media.id !== mediaId || entry.status !== status) {
+    throw new Error('AniList did not confirm the new entry.');
+  }
+  return entry;
+}
+
+/** Up to 20 anime that match the words, best match first, never titles for adults. One call. Throws like fetchList. */
+export async function searchAnime(
+  accessToken: string,
+  search: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<Media[]> {
+  const data = await post<{ Page?: { media: (RawMedia | null)[] | null } | null }>(
+    accessToken,
+    SEARCH_QUERY,
+    { search, perPage: SEARCH_PER_PAGE },
+    fetchFn,
+  );
+  const media = data.Page?.media;
+  if (!Array.isArray(media)) {
+    throw new Error('AniList returned an incomplete search.');
+  }
+  return media.filter((item): item is RawMedia => !!item).map(toMedia);
 }
 
 /**
@@ -274,16 +336,20 @@ function toEntry(raw: RawEntry): ListEntry | null {
     startedAt: raw.startedAt ?? null,
     completedAt: raw.completedAt ?? null,
     updatedAt: raw.updatedAt ?? 0,
-    media: {
-      id: media.id,
-      title: { romaji: media.title?.romaji ?? null, english: media.title?.english ?? null },
-      cover: media.coverImage?.large ?? null,
-      format: media.format,
-      episodes: media.episodes,
-      status: media.status,
-      season: media.season,
-      seasonYear: media.seasonYear,
-      nextEpisode: media.nextAiringEpisode,
-    },
+    media: toMedia(media),
+  };
+}
+
+function toMedia(media: RawMedia): Media {
+  return {
+    id: media.id,
+    title: { romaji: media.title?.romaji ?? null, english: media.title?.english ?? null },
+    cover: media.coverImage?.large ?? null,
+    format: media.format,
+    episodes: media.episodes,
+    status: media.status,
+    season: media.season,
+    seasonYear: media.seasonYear,
+    nextEpisode: media.nextAiringEpisode,
   };
 }

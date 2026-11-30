@@ -1,6 +1,11 @@
 <ion-header [translucent]="true">
   <ion-toolbar>
     <ion-title>Anime Planner</ion-title>
+    @if (list.entries() && auth.viewer()) {
+    <ion-buttons slot="end">
+      <ion-button routerLink="/search" aria-label="Add anime">Add</ion-button>
+    </ion-buttons>
+    }
   </ion-toolbar>
 </ion-header>
 

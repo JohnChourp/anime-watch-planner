@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import {
   IonButton,
+  IonButtons,
   IonContent,
   IonHeader,
   IonRefresher,
@@ -12,15 +14,27 @@ import {
 } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth/auth.service';
-import type { ListEntry, ListStatus } from '../../core/list/anilist-list';
+import type { ListEntry } from '../../core/list/anilist-list';
 import { ListService } from '../../core/list/list.service';
+import { STATUS_CHOICES } from '../../core/list/status-choices';
 
 @Component({
   selector: 'app-home',
   templateUrl: 'home.page.html',
   styleUrls: ['home.page.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonSpinner, IonRefresher, IonRefresherContent],
+  imports: [
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonButtons,
+    IonContent,
+    IonButton,
+    IonSpinner,
+    IonRefresher,
+    IonRefresherContent,
+    RouterLink,
+  ],
 })
 export class HomePage {
   protected readonly auth = inject(AuthService);
@@ -45,14 +59,7 @@ export class HomePage {
     }
     return problems;
   });
-  protected readonly statuses = [
-    { value: 'CURRENT', label: 'Watching' },
-    { value: 'PLANNING', label: 'Planning' },
-    { value: 'COMPLETED', label: 'Completed' },
-    { value: 'REPEATING', label: 'Rewatching' },
-    { value: 'PAUSED', label: 'Paused' },
-    { value: 'DROPPED', label: 'Dropped' },
-  ] as const satisfies readonly { value: ListStatus; label: string }[];
+  protected readonly statuses = STATUS_CHOICES;
   protected readonly selectedId = linkedSignal<ListEntry[] | null, number | null>({
     source: this.list.entries,
     computation: (entries, previous) => {
