@@ -583,3 +583,27 @@ test('shows the list by status and adds an episode with one tap, asking on the l
   await page.locator('ion-segment-button', { hasText: 'Planning' }).click();
   await expect(page.locator('.card-main .title')).toHaveText(['Charlie']);
 });
+
+test('a failed last episode stays on its card and never asks to mark the title Completed (4.2)', async ({ page }) => {
+  const row = { ...entry(44, 'Delta', 'CURRENT'), progress: 11 };
+  row.media = { ...row.media, episodes: 12 } as typeof row.media;
+  const writes: Record<string, unknown>[] = [];
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    const { query, variables } = route.request().postDataJSON();
+    if (query.includes('Viewer')) return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
+    if (query.includes('MediaListCollection')) {
+      return route.fulfill({
+        json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries: [row] }] } } },
+      });
+    }
+    writes.push(variables);
+    return route.fulfill({ status: 503, json: { errors: [{ message: 'Unavailable' }] } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Watched one more episode of Delta' }).click();
+  const card = page.locator('.card', { hasText: 'Delta' });
+  await expect(card.getByRole('alert')).toHaveText(/Could not save the episode count/);
+  await expect(card.locator('.progress')).toHaveText('11 / 12');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(writes).toEqual([{ id: 44, progress: 12 }]);
+});

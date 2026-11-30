@@ -38,21 +38,16 @@
   margin-top: var(--app-space-4);
   text-align: start;
 
-  legend {
+  legend,
+  .title {
     font-weight: 600;
   }
 
-  ion-segment {
-    margin-bottom: var(--app-space-3);
-  }
-
-  ion-segment-button {
-    min-height: var(--app-touch-min);
-  }
-
-  .count {
+  .count,
+  .progress,
+  .card-note,
+  .empty {
     color: var(--ion-color-medium);
-    font-variant-numeric: tabular-nums;
   }
 
   button {
@@ -61,8 +56,8 @@
     padding: var(--app-space-2) var(--app-space-5);
     border: 1px solid var(--ion-color-medium);
     border-radius: var(--app-radius-s);
-    background: var(--ion-background-color, white);
-    color: var(--ion-text-color, black);
+    background: var(--ion-background-color);
+    color: var(--ion-text-color);
     font: inherit;
     overflow-wrap: anywhere;
     transition: transform var(--app-motion-short) var(--app-ease);
@@ -77,32 +72,31 @@
     }
   }
 
-  button[aria-pressed='true'] {
-    background: var(--ion-text-color, black);
-    color: var(--ion-background-color, white);
+  [aria-pressed='true'] {
+    background: var(--ion-text-color);
+    color: var(--ion-background-color);
     font-weight: 600;
   }
 
   .cards {
-    display: flex;
-    flex-direction: column;
+    display: grid;
     gap: var(--app-space-2);
-    margin: 0;
+    margin: var(--app-space-3) 0 0;
     padding: 0;
     list-style: none;
   }
 
   .card {
-    border: 1px solid var(--ion-color-step-150, rgba(127, 127, 127, 0.3));
+    border: 1px solid var(--ion-color-light-shade);
     border-radius: var(--app-radius-m);
-    background: var(--ion-item-background, var(--ion-background-color, white));
     animation: app-fade-up var(--app-motion-medium) var(--app-ease) both;
   }
 
-  .card-row {
+  .card-row,
+  .episodes {
     display: flex;
     align-items: center;
-    gap: var(--app-space-2);
+    gap: var(--app-space-3);
     padding: var(--app-space-2);
   }
 
@@ -114,13 +108,7 @@
     min-width: 0;
     padding: 0;
     border: 0;
-    background: none;
     text-align: start;
-
-    &:active:not(:disabled) {
-      transform: none;
-      opacity: 0.7;
-    }
   }
 
   .cover {
@@ -128,54 +116,45 @@
     width: 48px;
     height: 68px;
     border-radius: var(--app-radius-s);
-    background: var(--ion-color-step-100, rgba(127, 127, 127, 0.2));
+    background: var(--ion-color-light);
     object-fit: cover;
   }
 
   .card-text {
-    display: flex;
-    flex-direction: column;
+    display: grid;
     gap: var(--app-space-1);
-    min-width: 0;
   }
 
-  .title {
-    font-weight: 600;
-    line-height: 1.3;
-  }
-
-  .progress {
-    color: var(--ion-color-medium);
+  .progress,
+  .card-note {
     font-size: var(--app-font-caption);
-    font-variant-numeric: tabular-nums;
   }
 
   .step {
-    flex: none;
-    min-width: var(--app-touch-min);
     padding-inline: var(--app-space-3);
     font-weight: 600;
   }
 
-  .details {
+  .card-note {
+    margin: 0;
     padding: 0 var(--app-space-3) var(--app-space-2);
-    animation: app-fade-up var(--app-motion-short) var(--app-ease) both;
   }
 
-  .episodes {
-    display: flex;
-    align-items: center;
-    gap: var(--app-space-3);
+  .problem {
+    color: var(--ion-color-danger);
+  }
+
+  .details {
+    padding: 0 var(--app-space-2) var(--app-space-2);
   }
 
   .empty {
     padding: var(--app-space-5) 0;
-    color: var(--ion-color-medium);
     text-align: center;
   }
 
   fieldset {
-    margin: var(--app-space-4) 0 0;
+    margin: var(--app-space-2) 0 0;
     padding: 0;
     border: 0;
   }
@@ -187,7 +166,7 @@
     margin: var(--app-space-2) 0;
   }
 
-  ion-spinner {
+  .statuses ion-spinner {
     position: absolute;
     inset-inline-end: var(--app-space-1);
     top: 50%;
@@ -195,8 +174,14 @@
     transform: translateY(-50%);
   }
 
+  .card-note ion-spinner {
+    width: var(--app-space-4);
+    height: 1em;
+    margin-inline-end: var(--app-space-1);
+    vertical-align: middle;
+  }
+
   .feedback {
     min-height: 2.8em;
-    color: var(--ion-text-color, black);
   }
 }

@@ -273,22 +273,24 @@ export class ListService {
   /**
    * Sets the watched episodes of one title (task 4.2): +1 on a card, -1 inside it. Quick taps coalesce into one
    * write of the last value, through the same serial queue and gate as the status changes. Never below 0 or past
-   * the known episode count.
+   * the known episode count. Resolves true once AniList holds this value, false when it was not saved or a newer
+   * tap took over.
    */
-  async changeProgress(id: number, progress: number): Promise<void> {
+  async changeProgress(id: number, progress: number): Promise<boolean> {
     const userId = this.auth.viewer()?.id;
     const token = this.auth.accessToken();
     const entry = this.cache()?.entries.find((item) => item.id === id);
     if (!entry || !userId || !token || this.cache()?.userId !== userId || this.auth.status() !== 'signedIn') {
-      return;
+      return false;
     }
     const episodes = entry.media.episodes;
-    if (!Number.isInteger(progress) || progress < 0 || (episodes != null && progress > episodes)) return;
+    if (!Number.isInteger(progress) || progress < 0 || (episodes != null && progress > episodes)) return false;
     const mediaId = entry.media.id;
     if (progress === entry.progress && !this.unconfirmedProgress.has(mediaId) && !this.queuedReads) {
       this.setProgressEdit(id, null);
-      return;
+      return true;
     }
+    let saved = false;
     const generation = this.generation;
     const sameSession = () =>
       this.generation === generation &&
@@ -318,6 +320,7 @@ export class ListService {
       }
       if (existing.progress === progress && !this.unconfirmedProgress.has(mediaId)) {
         this.setProgressEdit(id, null);
+        saved = true;
         return;
       }
       const alreadyUnconfirmed = this.unconfirmedProgress.has(mediaId);
@@ -353,6 +356,7 @@ export class ListService {
         await this.save({ ...cache, entries: cache.entries.map((item) => (item.id === id ? confirmed : item)) }, [
           mediaId,
         ]);
+        saved = sameSession() && current();
       } catch (error) {
         if (!sameSession()) return;
         if (error instanceof RateLimitedError && !alreadyUnconfirmed) this.unconfirmedProgress.delete(mediaId);
@@ -375,6 +379,7 @@ export class ListService {
         if (current()) this.setProgressEdit(id, null);
       }
     });
+    return saved;
   }
 
   /**

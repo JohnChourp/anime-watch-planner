@@ -55,11 +55,7 @@ export class HomePage {
   protected readonly titleLabels = computed(() => pickerLabels(this.list.entries() ?? []));
   protected readonly editProblems = computed(() => {
     const problems = [];
-    const edits = [
-      ...[...this.list.statusEdits()].map(([id, edit]) => [`status-${id}`, edit] as const),
-      ...[...this.list.progressEdits()].map(([id, edit]) => [`episodes-${id}`, edit] as const),
-    ];
-    for (const [id, edit] of edits) {
+    for (const [id, edit] of this.list.statusEdits()) {
       if (edit.problem) {
         problems.push({
           id,
@@ -130,19 +126,27 @@ export class HomePage {
   }
 
   /**
-   * +1 episode. On the last one, ask before marking the title Completed (decision Γ1); "Not now" keeps its status.
-   * A rewatch is not asked: finishing it also needs the rewatch count, which this screen does not change yet.
+   * +1 episode. Once AniList confirms the last one, ask before marking the title Completed (decision Γ1); "Not now"
+   * keeps its status. A rewatch is not asked: finishing it also needs the rewatch count, which this screen does not
+   * change yet.
    */
   protected async plusOne(entry: ListEntry): Promise<void> {
     const progress = this.list.shownProgress(entry) + 1;
     if (!this.canStep(entry, progress)) return;
-    const saving = this.list.changeProgress(entry.id, progress);
-    if (progress !== entry.media.episodes || entry.status === 'COMPLETED' || entry.status === 'REPEATING') {
-      return saving;
+    const saved = await this.list.changeProgress(entry.id, progress);
+    const latest = this.list.entries()?.find((item) => item.id === entry.id);
+    if (
+      !saved ||
+      !latest ||
+      latest.progress !== latest.media.episodes ||
+      latest.status === 'COMPLETED' ||
+      latest.status === 'REPEATING'
+    ) {
+      return;
     }
     const alert = await this.alerts.create({
       header: 'Mark as Completed?',
-      message: `You watched the last episode of ${this.titleLabels().get(entry.media.id)}.`,
+      message: `You watched the last episode of ${this.titleLabels().get(latest.media.id)}.`,
       buttons: [
         { text: 'Not now', role: 'cancel' },
         { text: 'Completed', role: 'confirm' },
@@ -150,8 +154,7 @@ export class HomePage {
     });
     await alert.present();
     const { role } = await alert.onDidDismiss();
-    if (role === 'confirm') await this.list.changeStatus(entry.id, 'COMPLETED');
-    await saving;
+    if (role === 'confirm') await this.list.changeStatus(latest.id, 'COMPLETED');
   }
 
   protected async refresh(event: RefresherCustomEvent): Promise<void> {

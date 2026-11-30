@@ -1101,7 +1101,7 @@ describe('ListService', () => {
       const initial = store.saved!;
       const taps = [list.changeProgress(1, 2), list.changeProgress(1, 3)];
       expect(list.shownProgress(list.entries()![0])).toBe(3);
-      await Promise.all(taps);
+      expect(await Promise.all(taps)).toEqual([false, true]);
       expect(bodies.map((body) => body.variables)).toEqual([{ id: 1, progress: 3 }]);
       expect(store.saved?.entries[0].progress).toBe(3);
       expect(store.saved).toMatchObject({ watermark: initial.watermark, checkedAt: initial.checkedAt });
@@ -1116,11 +1116,15 @@ describe('ListService', () => {
       await list.changeProgress(1, 1);
       await first;
       await list.changeProgress(1, -1);
-      const cache = store.saved!;
-      store.saved = { ...cache, entries: cache.entries.map((e) => ({ ...e, media: { ...e.media, episodes: 1 } })) };
-      list['cache'].set(store.saved);
-      await list.changeProgress(1, 2);
       expect(send).not.toHaveBeenCalled();
+      // A pull-to-refresh brings the episode count, which caps +1.
+      const withEpisodes = [entry(1, 50), entry(2, 90)].map((e) => ({ ...e, media: { ...e.media, episodes: 1 } }));
+      list.useFetch(listFetch(200, withEpisodes).fn);
+      await list.refresh();
+      const write = vi.fn(listFetch(500).fn);
+      list.useFetch(write);
+      expect(await list.changeProgress(1, 2)).toBe(false);
+      expect(write).not.toHaveBeenCalled();
       expect(list.progressEdits().size).toBe(0);
     });
 
