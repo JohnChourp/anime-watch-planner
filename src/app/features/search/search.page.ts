@@ -14,7 +14,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import type { ListStatus, Media } from '../../core/list/anilist-list';
 import { ListService } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
-import { MIN_SEARCH_LENGTH, SearchService } from '../../core/search/search.service';
+import { MIN_SEARCH_LENGTH, searchable, SearchService } from '../../core/search/search.service';
 
 /** Typing must pause this long before a search is sent (task 4.1). */
 export const SEARCH_DEBOUNCE_MS = 500;
@@ -35,6 +35,7 @@ export class SearchPage {
   protected readonly debounce = SEARCH_DEBOUNCE_MS;
   protected readonly minLength = MIN_SEARCH_LENGTH;
   protected readonly text = signal('');
+  protected readonly long = computed(() => searchable(this.text()));
   protected readonly openId = signal<number | null>(null);
   protected readonly titleOf = titleOf;
   protected readonly detailsOf = detailsOf;

@@ -189,12 +189,14 @@ export async function searchAnime(
   accessToken: string,
   search: string,
   fetchFn: typeof fetch = fetch,
+  options: GateOptions = {},
 ): Promise<Media[]> {
   const data = await post<{ Page?: { media: (RawMedia | null)[] | null } | null }>(
     accessToken,
     SEARCH_QUERY,
     { search, perPage: SEARCH_PER_PAGE },
     fetchFn,
+    options,
   );
   const media = data.Page?.media;
   if (!Array.isArray(media)) {

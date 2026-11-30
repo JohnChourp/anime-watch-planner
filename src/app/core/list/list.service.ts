@@ -161,6 +161,7 @@ export class ListService {
     let edit: StatusEdit = { mediaId, pending: status, message: 'Saving to AniList…' };
     const current = () => this.statusEdits().get(id) === edit;
     this.setStatusEdit(id, edit);
+    if (this.addEdits().has(mediaId)) this.setAddEdit(mediaId, null); // "Added …" is now old news.
     await new Promise((resolve) => setTimeout(resolve, 250));
     await this.run(async () => {
       if (!current()) return;

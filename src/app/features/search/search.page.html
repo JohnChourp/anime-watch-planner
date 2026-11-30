@@ -21,15 +21,15 @@
   <section class="search">
     @if (!canEdit()) {
     <p class="hint">Reconnect to AniList, then pull down on your list to load it before adding anime.</p>
-    } @else if (text().trim().length < minLength) {
+    } @else if (!long()) {
     <p class="hint">Type at least {{ minLength }} letters of a title, a whole word works best.</p>
-    } @else if (search.state() === 'loading' && !search.results().length) {
-    <p class="hint" role="status"><ion-spinner name="crescent" aria-hidden="true"></ion-spinner> Searching…</p>
     } @else if (search.message(); as message) {
     <p class="message" role="alert">{{ message }}</p>
+    } @else if (search.state() === 'loading' && !search.results().length) {
+    <p class="hint" role="status"><ion-spinner name="crescent" aria-hidden="true"></ion-spinner> Searching…</p>
     } @else if (search.state() === 'done' && !search.results().length) {
     <p class="hint" role="status">No anime found. Try another word.</p>
-    } @if (canEdit() && text().trim().length >= minLength) {
+    } @if (canEdit() && long()) {
     <ul class="results" aria-label="Search results">
       @for (media of search.results(); track media.id) { @let open = openId() === media.id; @let chosen =
       current(media);

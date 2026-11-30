@@ -485,6 +485,19 @@ describe('ListService', () => {
       expect(list.addEdits().get(99)?.message).toContain('Pull down');
     });
 
+    it('forgets "Added" once the new entry gets a status change', async () => {
+      list.useFetch(
+        vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+          const { mediaId, id, status } = JSON.parse(String(init?.body)).variables;
+          return Response.json({ data: { SaveMediaListEntry: { ...entry(id ?? 500, 105, mediaId ?? 99), status } } });
+        }),
+      );
+      await list.addToList(media, 'PLANNING');
+      expect(list.addEdits().has(99)).toBe(true);
+      await list.changeStatus(500, 'CURRENT');
+      expect(list.addEdits().has(99)).toBe(false);
+    });
+
     it('signs out on 401', async () => {
       list.useFetch(vi.fn(async () => new Response('{}', { status: 401 })));
       await list.addToList(media, 'PLANNING');
