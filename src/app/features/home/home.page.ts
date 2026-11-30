@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
-  AlertController,
   IonButton,
   IonButtons,
   IonContent,
@@ -22,6 +21,8 @@ import type { ListEntry, ListStatus } from '../../core/list/anilist-list';
 import { ListService } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
 
+import { AnimeCardComponent } from './anime-card.component';
+
 @Component({
   selector: 'app-home',
   templateUrl: 'home.page.html',
@@ -41,6 +42,7 @@ import { STATUS_CHOICES } from '../../core/list/status-choices';
     IonSegmentButton,
     IonLabel,
     RouterLink,
+    AnimeCardComponent,
   ],
 })
 export class HomePage {
@@ -93,7 +95,6 @@ export class HomePage {
       .filter((entry) => entry.status === this.tab())
       .sort((a, b) => (labels.get(a.media.id) ?? '').localeCompare(labels.get(b.media.id) ?? ''));
   });
-  private readonly alerts = inject(AlertController);
   /** "437 anime · updated today", or what is happening while there is no list yet. */
   protected readonly listSummary = computed(() => {
     const entries = this.list.entries();
@@ -114,47 +115,6 @@ export class HomePage {
 
   protected toggle(id: number): void {
     this.selectedId.update((open) => (open === id ? null : id));
-  }
-
-  protected canStep(entry: ListEntry, progress: number): boolean {
-    const episodes = entry.media.episodes;
-    return progress >= 0 && (episodes == null || progress <= episodes);
-  }
-
-  protected progressLabel(progress: number, episodes: number | null): string {
-    return `${progress} / ${episodes ?? '?'}`;
-  }
-
-  /**
-   * +1 episode. Once AniList confirms the last one, ask before marking the title Completed (decision Γ1); "Not now"
-   * keeps its status. A rewatch is not asked: finishing it also needs the rewatch count, which this screen does not
-   * change yet.
-   */
-  protected async plusOne(entry: ListEntry): Promise<void> {
-    const progress = this.list.shownProgress(entry) + 1;
-    if (!this.canStep(entry, progress)) return;
-    const saved = await this.list.changeProgress(entry.id, progress);
-    const latest = this.list.entries()?.find((item) => item.id === entry.id);
-    if (
-      !saved ||
-      !latest ||
-      latest.progress !== latest.media.episodes ||
-      latest.status === 'COMPLETED' ||
-      latest.status === 'REPEATING'
-    ) {
-      return;
-    }
-    const alert = await this.alerts.create({
-      header: 'Mark as Completed?',
-      message: `You watched the last episode of ${this.titleLabels().get(latest.media.id)}.`,
-      buttons: [
-        { text: 'Not now', role: 'cancel' },
-        { text: 'Completed', role: 'confirm' },
-      ],
-    });
-    await alert.present();
-    const { role } = await alert.onDidDismiss();
-    if (role === 'confirm') await this.list.changeStatus(latest.id, 'COMPLETED');
   }
 
   protected async refresh(event: RefresherCustomEvent): Promise<void> {

@@ -1,0 +1,73 @@
+<div class="card-row">
+  <button type="button" class="card-main" [attr.aria-expanded]="open()" (click)="toggled.emit()">
+    @if (entry().media.cover) {
+      <img class="cover" [src]="entry().media.cover" alt="" loading="lazy" width="48" height="68" />
+    } @else {
+      <span class="cover" aria-hidden="true"></span>
+    }
+    <span class="card-text">
+      <span class="title">{{ title() }}</span>
+      <span class="progress">{{ progressLabel() }}</span>
+    </span>
+  </button>
+  <button
+    type="button"
+    class="step"
+    [attr.aria-label]="'Watched one more episode of ' + title()"
+    [disabled]="!auth.viewer() || !canStep(progress() + 1)"
+    (click)="plusOne()"
+  >
+    +1
+  </button>
+</div>
+@if (list.progressEdits().get(entry().id); as episodesEdit) {
+  @if (episodesEdit.problem) {
+    <p class="card-note problem" role="alert">{{ episodesEdit.message }}</p>
+  } @else {
+    <p class="card-note" role="status">
+      <ion-spinner name="dots" aria-hidden="true"></ion-spinner>{{ episodesEdit.message }}
+    </p>
+  }
+}
+@if (open()) {
+  @let edit = list.statusEdits().get(entry().id);
+  <div class="details">
+    <div class="episodes">
+      <button
+        type="button"
+        class="step"
+        [attr.aria-label]="'One episode less of ' + title()"
+        [disabled]="!auth.viewer() || !canStep(progress() - 1)"
+        (click)="list.changeProgress(entry().id, progress() - 1)"
+      >
+        −1
+      </button>
+      <span>Episodes watched</span>
+    </div>
+    <fieldset>
+      <legend>Watch status</legend>
+      <div class="statuses">
+        @for (choice of statuses; track choice.value) {
+          <button
+            type="button"
+            [attr.aria-pressed]="entry().status === choice.value"
+            [disabled]="!auth.viewer() || !list.canSelectStatus(entry(), choice.value)"
+            (click)="list.changeStatus(entry().id, choice.value)"
+          >
+            {{ choice.label }}
+            @if (edit?.pending === choice.value) {
+              <ion-spinner name="dots" aria-hidden="true"></ion-spinner>
+            }
+          </button>
+        }
+      </div>
+    </fieldset>
+    <p class="feedback" role="status">
+      @if (!auth.viewer()) {
+        Reconnect, then pull down to refresh before changing this title.
+      } @else if (!edit?.problem) {
+        {{ edit?.message }}
+      }
+    </p>
+  </div>
+}
