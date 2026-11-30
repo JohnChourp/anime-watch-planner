@@ -1,0 +1,126 @@
+.search {
+  width: min(100%, 36rem);
+  margin: 0 auto;
+  padding: var(--app-space-4);
+}
+
+.hint,
+.credit,
+.message {
+  margin: var(--app-space-4) 0;
+  color: var(--ion-color-medium);
+  font-size: var(--app-font-body);
+  text-align: center;
+}
+
+.message {
+  color: var(--ion-color-danger);
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.result {
+  border: 1px solid var(--ion-color-light-shade);
+  border-radius: var(--app-radius-m);
+  animation: app-fade-up var(--app-motion-medium) var(--app-ease) both;
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-3);
+  width: 100%;
+  min-height: var(--app-touch-min);
+  padding: var(--app-space-2);
+  border: 0;
+  background: transparent;
+  color: var(--ion-text-color, black);
+  font: inherit;
+  text-align: start;
+  transition: opacity var(--app-motion-short) var(--app-ease);
+
+  &:active {
+    opacity: 0.6;
+  }
+
+  img,
+  .cover {
+    flex: none;
+    width: 56px;
+    height: 80px;
+    border-radius: var(--app-radius-s);
+    object-fit: cover;
+  }
+
+  .text {
+    display: grid;
+    gap: var(--app-space-1);
+    overflow-wrap: anywhere;
+  }
+
+  .title {
+    font-weight: 600;
+  }
+
+  .details {
+    color: var(--ion-color-medium);
+  }
+
+  .badge {
+    font-weight: 600;
+  }
+}
+
+fieldset {
+  margin: 0;
+  padding: 0 var(--app-space-2) var(--app-space-2);
+  border: 0;
+  animation: app-fade-up var(--app-motion-short) var(--app-ease) both;
+
+  legend {
+    font-weight: 600;
+  }
+
+  .statuses {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--app-space-2);
+    margin: var(--app-space-2) 0;
+  }
+
+  button {
+    position: relative;
+    min-height: var(--app-touch-min);
+    padding: var(--app-space-2) var(--app-space-5);
+    border: 1px solid var(--ion-color-medium);
+    border-radius: var(--app-radius-s);
+    background: var(--ion-background-color, white);
+    color: var(--ion-text-color, black);
+    font: inherit;
+  }
+
+  button[aria-pressed='true'] {
+    background: var(--ion-text-color, black);
+    color: var(--ion-background-color, white);
+    font-weight: 600;
+  }
+
+  ion-spinner {
+    position: absolute;
+    inset-inline-end: var(--app-space-1);
+    top: 50%;
+    width: var(--app-space-4);
+    transform: translateY(-50%);
+  }
+
+  .feedback {
+    margin: 0;
+  }
+}

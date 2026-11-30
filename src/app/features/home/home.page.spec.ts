@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
 import { ListService } from '../../core/list/list.service';
@@ -37,6 +38,7 @@ describe('HomePage list summary', () => {
       refresh: async () => undefined,
     };
     const auth = { status: signal('signedIn'), viewer: signal({ id: 7, name: 'me' }), message: signal(null) };
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     TestBed.overrideProvider(ListService, { useValue: list });
     TestBed.overrideProvider(AuthService, { useValue: auth });
     const fixture = TestBed.createComponent(HomePage);

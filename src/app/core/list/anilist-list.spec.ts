@@ -1,6 +1,6 @@
 import { UnauthorizedError } from '../auth/anilist-viewer';
 
-import { fetchChanges, fetchList, RateLimitedError, saveStatus } from './anilist-list';
+import { addEntry, fetchChanges, fetchList, RateLimitedError, saveStatus, searchAnime } from './anilist-list';
 
 const raw = (id: number, updatedAt = 100) => ({
   id,
@@ -211,5 +211,43 @@ describe('fetchChanges', () => {
     await expect(fetchChanges('tok', 7, 0, fakeFetch([{ status: 429, body: {} }]).fn)).rejects.toBeInstanceOf(
       RateLimitedError,
     );
+  });
+});
+
+describe('searchAnime', () => {
+  it('asks for one page of 20 without adult titles and maps the anime', async () => {
+    let sent: { query: string; variables: Record<string, unknown> } | undefined;
+    const fn = (async (_url: string, init: RequestInit) => {
+      sent = JSON.parse(String(init.body));
+      return Response.json({ data: { Page: { media: [raw(1).media, null] } } });
+    }) as unknown as typeof fetch;
+    const found = await searchAnime('tok', 'frieren', fn);
+    expect(sent?.variables).toEqual({ search: 'frieren', perPage: 20 });
+    expect(sent?.query).toContain('isAdult: false');
+    expect(sent?.query).toContain('sort: SEARCH_MATCH');
+    expect(found).toEqual([expect.objectContaining({ id: 10, cover: 'https://s4.anilist.co/1.jpg', format: 'TV' })]);
+  });
+
+  it('rejects an incomplete answer and passes on 429', async () => {
+    const { fn } = fakeFetch([{ status: 200, body: { data: { Page: { media: null } } } }]);
+    await expect(searchAnime('tok', 'x', fn)).rejects.toThrow('incomplete');
+    const busy = fakeFetch([{ status: 429, body: {} }]);
+    await expect(searchAnime('tok', 'x', busy.fn)).rejects.toBeInstanceOf(RateLimitedError);
+  });
+});
+
+describe('addEntry', () => {
+  it('creates the entry by media id and returns it with its new entry id', async () => {
+    const fn = (async (_url: string, init: RequestInit) => {
+      const { variables } = JSON.parse(String(init.body));
+      expect(variables).toEqual({ mediaId: 10, status: 'PLANNING' });
+      return Response.json({ data: { SaveMediaListEntry: { ...raw(1), status: 'PLANNING' } } });
+    }) as unknown as typeof fetch;
+    await expect(addEntry('tok', 10, 'PLANNING', fn)).resolves.toMatchObject({ id: 1, status: 'PLANNING' });
+  });
+
+  it('rejects an answer for another anime or status', async () => {
+    const fn = (async () => Response.json({ data: { SaveMediaListEntry: raw(1) } })) as unknown as typeof fetch;
+    await expect(addEntry('tok', 10, 'PLANNING', fn)).rejects.toThrow('did not confirm');
   });
 });

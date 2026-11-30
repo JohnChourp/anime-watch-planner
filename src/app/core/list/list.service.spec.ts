@@ -431,6 +431,90 @@ describe('ListService', () => {
     expect(list.entries()).toBeNull();
   });
 
+  describe('adding an anime from the search', () => {
+    const media = { id: 99, title: { romaji: 'New', english: null } } as never;
+
+    beforeEach(async () => {
+      store.saved = saved(me.id, Date.now());
+      auth.viewer.set(me);
+      auth.status.set('signedIn');
+      TestBed.tick();
+      await list.sync(me.id);
+    });
+
+    it('adds the anime with one write, keeps the watermark, and blocks a second add while it is on its way', async () => {
+      const send = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        const { mediaId, status } = JSON.parse(String(init?.body)).variables;
+        return Response.json({ data: { SaveMediaListEntry: { ...entry(500, 105, mediaId), status } } });
+      });
+      list.useFetch(send);
+      const initial = store.saved!;
+      await Promise.all([list.addToList(media, 'PLANNING'), list.addToList(media, 'CURRENT')]);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(send.mock.calls[0][1]?.body)).variables).toEqual({ mediaId: 99, status: 'PLANNING' });
+      expect(store.saved?.entries.map((e) => [e.id, e.media.id, e.status])).toContainEqual([500, 99, 'PLANNING']);
+      expect(store.saved).toMatchObject({ watermark: initial.watermark, checkedAt: initial.checkedAt });
+      expect(store.needsRefresh).toBe(false);
+      expect(list.addEdits().get(99)).toEqual({ pending: null, message: 'Added to your AniList list.' });
+    });
+
+    it('changes the status instead when the anime is already in the list', async () => {
+      const send = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        const { id, status } = JSON.parse(String(init?.body)).variables;
+        return Response.json({ data: { SaveMediaListEntry: { ...entry(id, 105), status } } });
+      });
+      list.useFetch(send);
+      await list.addToList({ id: 2 } as never, 'DROPPED');
+      expect(JSON.parse(String(send.mock.calls[0][1]?.body)).variables).toEqual({ id: 2, status: 'DROPPED' });
+      expect(list.addEdits().size).toBe(0);
+    });
+
+    it('says AniList is busy on 429 and clears the marker, as nothing changed', async () => {
+      list.useFetch(vi.fn(async () => new Response('{}', { status: 429 })));
+      await list.addToList(media, 'PLANNING');
+      expect(list.addEdits().get(99)).toMatchObject({ pending: null, problem: true });
+      expect(list.addEdits().get(99)?.message).toContain('busy');
+      expect(store.needsRefresh).toBe(false);
+      expect(list.entries()?.some((e) => e.media.id === 99)).toBe(false);
+    });
+
+    it('keeps the marker after a lost reply, so the next start fetches the whole list', async () => {
+      list.useFetch(vi.fn(async () => Promise.reject(new TypeError('network'))));
+      await list.addToList(media, 'PLANNING');
+      expect(store.needsRefresh).toBe(true);
+      expect(list.addEdits().get(99)?.message).toContain('Pull down');
+    });
+
+    it('forgets "Added" once the new entry gets a status change', async () => {
+      list.useFetch(
+        vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+          const { mediaId, id, status } = JSON.parse(String(init?.body)).variables;
+          return Response.json({ data: { SaveMediaListEntry: { ...entry(id ?? 500, 105, mediaId ?? 99), status } } });
+        }),
+      );
+      await list.addToList(media, 'PLANNING');
+      expect(list.addEdits().has(99)).toBe(true);
+      await list.changeStatus(500, 'CURRENT');
+      expect(list.addEdits().has(99)).toBe(false);
+    });
+
+    it('signs out on 401', async () => {
+      list.useFetch(vi.fn(async () => new Response('{}', { status: 401 })));
+      await list.addToList(media, 'PLANNING');
+      expect(auth.expired).toBe(1);
+      expect(list.addEdits().size).toBe(0);
+    });
+
+    it('sends nothing after a sign-out while the add waited in the queue', async () => {
+      const send = vi.fn(listFetch(200).fn);
+      list.useFetch(send);
+      const adding = list.addToList(media, 'PLANNING');
+      auth.status.set('signedOut');
+      await adding;
+      expect(send).not.toHaveBeenCalled();
+    });
+  });
+
   describe('changing the status of an existing entry', () => {
     beforeEach(async () => {
       store.saved = saved(me.id, Date.now());
