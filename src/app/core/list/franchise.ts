@@ -69,7 +69,7 @@ export function groupFranchises(entries: readonly ListEntry[]): Franchise[] {
       title: media.title,
       format: media.format,
       status: media.status,
-      startDate: media.startDate ?? null,
+      startDate: media.startDate && typeof media.startDate === 'object' ? media.startDate : null,
     });
   }
   const recaps = new Set<number>();
@@ -125,10 +125,31 @@ export function groupFranchises(entries: readonly ListEntry[]): Franchise[] {
   return franchises;
 }
 
-/** A cached list from before 4.3, or a damaged file, may lack relations: such an entry stays on its own. */
+/**
+ * A damaged file may hold broken relations: only well-formed ones count, so the screen never reads a missing title.
+ * An entry left with none stays on its own.
+ */
 function relationsOf(entry: ListEntry): Relation[] {
   const relations = entry.media.relations;
-  return Array.isArray(relations) ? relations.filter((r) => Number.isSafeInteger(r?.media?.id)) : [];
+  return Array.isArray(relations) ? relations.filter(validRelation) : [];
+}
+
+function validRelation(relation: Relation | null): boolean {
+  const media = relation?.media;
+  const title = media?.title;
+  const text = (value: unknown) => value === null || typeof value === 'string';
+  const date = media?.startDate;
+  return (
+    typeof relation?.type === 'string' &&
+    Number.isSafeInteger(media?.id) &&
+    !!title &&
+    typeof title === 'object' &&
+    text(title.romaji) &&
+    text(title.english) &&
+    text(media?.format ?? null) &&
+    text(media?.status ?? null) &&
+    (date == null || (typeof date === 'object' && (date.year == null || Number.isFinite(date.year))))
+  );
 }
 
 /**

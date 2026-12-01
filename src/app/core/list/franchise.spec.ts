@@ -112,6 +112,20 @@ describe('groupFranchises', () => {
     ]);
   });
 
+  it('ignores broken relations from a damaged file instead of failing on a missing title', () => {
+    const bad = [
+      { type: 'SEQUEL', media: { ...related(2, 'SEQUEL', 2012).media, title: null } },
+      { type: 7, media: related(3, 'SEQUEL', 2012).media },
+      { type: 'SEQUEL', media: { ...related(4, 'SEQUEL', 2012).media, startDate: 'soon' } },
+      null,
+    ] as unknown as Relation[];
+    const broken = entry(1, 2010, bad);
+    broken.media = { ...broken.media, startDate: 'x' as never };
+    const groups = groupFranchises([broken]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].items.map((item) => item.mediaId)).toEqual([1]);
+  });
+
   it('keys a group by its smallest listed media id, so the key survives a missing piece being added', () => {
     const entries = [entry(5, 2010, [related(1, 'PREQUEL', 2005)]), entry(7, 2015, [related(5, 'PREQUEL', 2010)])];
     expect(groupFranchises(entries)[0].key).toBe(5);
