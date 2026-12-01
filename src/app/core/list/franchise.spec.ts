@@ -124,6 +124,8 @@ describe('groupFranchises', () => {
     const groups = groupFranchises([broken]);
     expect(groups).toHaveLength(1);
     expect(groups[0].items.map((item) => item.mediaId)).toEqual([1]);
+    const odd = related(5, 'SIDE_STORY', 2011, { startDate: { year: 2011, month: 'x' as never, day: null } });
+    expect(order([entry(1, 2010, [odd, related(6, 'SIDE_STORY', 2012)])])).toEqual([[1, '-5', '-6']]);
   });
 
   it('keys a group by its smallest listed media id, so the key survives a missing piece being added', () => {

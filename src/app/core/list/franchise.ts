@@ -185,6 +185,8 @@ function byDate(a: Node, b: Node): number {
 
 /** Unknown dates go last; an unknown month or day goes last within what is known. */
 function dateKey(date: ListDate | null): number {
-  if (!date?.year) return Number.MAX_SAFE_INTEGER;
-  return date.year * 10_000 + (date.month ?? 99) * 100 + (date.day ?? 99);
+  const part = (value: unknown, unknown: number) => (Number.isFinite(value) ? (value as number) : unknown);
+  const year = part(date?.year, 0);
+  if (!year) return Number.MAX_SAFE_INTEGER;
+  return year * 10_000 + part(date?.month, 99) * 100 + part(date?.day, 99);
 }
