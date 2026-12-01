@@ -158,6 +158,32 @@ export async function saveStatus(
   return entry;
 }
 
+/** Sets the watched episodes of an existing list entry (task 4.2). AniList answers with the whole confirmed entry. */
+export async function saveProgress(
+  accessToken: string,
+  id: number,
+  progress: number,
+  fetchFn: typeof fetch,
+  options: GateOptions,
+): Promise<ListEntry> {
+  const mutation = `mutation ($id: Int!, $progress: Int!) {
+    SaveMediaListEntry(id: $id, progress: $progress) { ${ENTRY_FIELDS} }
+  }`;
+  const data = await post<{ SaveMediaListEntry?: RawEntry | null }>(
+    accessToken,
+    mutation,
+    { id, progress },
+    fetchFn,
+    options,
+  );
+  const raw = data.SaveMediaListEntry;
+  const entry = raw && toEntry(raw);
+  if (!entry || entry.id !== id || entry.progress !== progress) {
+    throw new Error('AniList did not confirm the episode count.');
+  }
+  return entry;
+}
+
 /** Adds an anime to the user's list with a status. AniList creates the entry and returns it with its new id. */
 export async function addEntry(
   accessToken: string,

@@ -1,0 +1,129 @@
+:host {
+  display: block;
+  border: 1px solid var(--ion-color-light-shade);
+  border-radius: var(--app-radius-m);
+  text-align: start;
+  animation: app-fade-up var(--app-motion-medium) var(--app-ease) both;
+}
+
+legend,
+.title {
+  font-weight: 600;
+}
+
+.progress,
+.card-note {
+  color: var(--ion-color-medium);
+  font-size: var(--app-font-caption);
+}
+
+button {
+  position: relative;
+  min-height: var(--app-touch-min);
+  padding: var(--app-space-2) var(--app-space-5);
+  border: 1px solid var(--ion-color-medium);
+  border-radius: var(--app-radius-s);
+  background: var(--ion-background-color, white);
+  color: var(--ion-text-color, black);
+  font: inherit;
+  overflow-wrap: anywhere;
+  transition: transform var(--app-motion-short) var(--app-ease);
+
+  &:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  // The chosen status stays solid; only buttons that cannot be used fade.
+  &:disabled:not([aria-pressed='true']) {
+    opacity: 0.4;
+  }
+}
+
+[aria-pressed='true'] {
+  background: var(--ion-text-color, black);
+  color: var(--ion-background-color, white);
+  font-weight: 600;
+}
+
+.card-row,
+.episodes {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-3);
+  padding: var(--app-space-2);
+}
+
+.card-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--app-space-3);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  text-align: start;
+}
+
+.cover {
+  flex: none;
+  width: 48px;
+  height: 68px;
+  border-radius: var(--app-radius-s);
+  background: var(--ion-color-light);
+  object-fit: cover;
+}
+
+.card-text {
+  display: grid;
+  gap: var(--app-space-1);
+}
+
+.step {
+  padding-inline: var(--app-space-3);
+  font-weight: 600;
+}
+
+.card-note {
+  margin: 0;
+  padding: 0 var(--app-space-3) var(--app-space-2);
+}
+
+.problem {
+  color: var(--ion-color-danger);
+}
+
+.details {
+  padding: 0 var(--app-space-2) var(--app-space-2);
+}
+
+fieldset {
+  margin: var(--app-space-2) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.statuses {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--app-space-2);
+  margin: var(--app-space-2) 0;
+}
+
+.statuses ion-spinner {
+  position: absolute;
+  inset-inline-end: var(--app-space-1);
+  top: 50%;
+  width: var(--app-space-4);
+  transform: translateY(-50%);
+}
+
+.card-note ion-spinner {
+  width: var(--app-space-4);
+  height: 1em;
+  margin-inline-end: var(--app-space-1);
+  vertical-align: middle;
+}
+
+.feedback {
+  min-height: 2.8em;
+}

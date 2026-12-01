@@ -1077,6 +1077,104 @@ describe('ListService', () => {
       expect(list.statusEdits().get(1)?.pending).toBe(null);
     });
   });
+
+  describe('changing the watched episodes (4.2)', () => {
+    const progressReply = (init?: RequestInit, extra = {}) => {
+      const { id, progress } = JSON.parse(String(init?.body)).variables;
+      return Response.json({ data: { SaveMediaListEntry: { ...entry(id, 120), progress, ...extra } } });
+    };
+
+    beforeEach(async () => {
+      store.saved = saved(me.id, Date.now());
+      auth.viewer.set(me);
+      auth.status.set('signedIn');
+      TestBed.tick();
+      await list.sync(me.id);
+    });
+
+    it('sends only the last of quick taps, with the progress alone, and keeps the watermark', async () => {
+      const bodies: { variables: Record<string, unknown> }[] = [];
+      list.useFetch(async (_, init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return progressReply(init);
+      });
+      const initial = store.saved!;
+      const taps = [list.changeProgress(1, 2), list.changeProgress(1, 3)];
+      expect(list.shownProgress(list.entries()![0])).toBe(3);
+      expect(await Promise.all(taps)).toEqual([false, true]);
+      expect(bodies.map((body) => body.variables)).toEqual([{ id: 1, progress: 3 }]);
+      expect(store.saved?.entries[0].progress).toBe(3);
+      expect(store.saved).toMatchObject({ watermark: initial.watermark, checkedAt: initial.checkedAt });
+      expect(list.progressEdits().size).toBe(0);
+      expect(store.needsRefresh).toBe(false);
+    });
+
+    it('sends nothing for +1 then -1, below 0 or past the last episode', async () => {
+      const send = vi.fn(listFetch(500).fn);
+      list.useFetch(send);
+      const first = list.changeProgress(1, 2);
+      await list.changeProgress(1, 1);
+      await first;
+      await list.changeProgress(1, -1);
+      expect(send).not.toHaveBeenCalled();
+      // A pull-to-refresh brings the episode count, which caps +1.
+      const withEpisodes = [entry(1, 50), entry(2, 90)].map((e) => ({ ...e, media: { ...e.media, episodes: 1 } }));
+      list.useFetch(listFetch(200, withEpisodes).fn);
+      await list.refresh();
+      const write = vi.fn(listFetch(500).fn);
+      list.useFetch(write);
+      expect(await list.changeProgress(1, 2)).toBe(false);
+      expect(write).not.toHaveBeenCalled();
+      expect(list.progressEdits().size).toBe(0);
+    });
+
+    it('keeps the confirmed count and explains a failure, then a retry succeeds', async () => {
+      list.useFetch(async () => Response.json({ errors: [{ message: 'Unavailable' }] }, { status: 503 }));
+      await list.changeProgress(1, 2);
+      expect(list.shownProgress(list.entries()![0])).toBe(1);
+      expect(list.progressEdits().get(1)).toMatchObject({ problem: true, pending: null });
+      expect(list.progressEdits().get(1)?.message).toContain('Could not save the episode count');
+      list.useFetch(async (_, init) => progressReply(init));
+      await list.changeProgress(1, 2);
+      expect(list.entries()![0].progress).toBe(2);
+      expect(list.progressEdits().size).toBe(0);
+    });
+
+    it('after a lost reply keeps the marker until a read shows what AniList has, and allows the undo', async () => {
+      const sent: number[] = [];
+      list.useFetch(async (_, init) => {
+        sent.push(JSON.parse(String(init?.body)).variables.progress);
+        if (sent.length === 1) throw new Error('Lost reply');
+        return progressReply(init);
+      });
+      await list.changeProgress(1, 2);
+      expect(store.needsRefresh).toBe(true);
+      // The device still shows 1, but AniList may have 2: going back to 1 must be sent.
+      await list.changeProgress(1, 1);
+      expect(sent).toEqual([2, 1]);
+      expect(store.needsRefresh).toBe(false);
+    });
+
+    it('takes the status AniList returns with the count, and says AniList is busy on 429', async () => {
+      list.useFetch(async (_, init) => progressReply(init, { status: 'COMPLETED' }));
+      await list.changeProgress(2, 4);
+      expect(list.entries()![1]).toMatchObject({ progress: 4, status: 'COMPLETED' });
+      list.useFetch(async () => Response.json({}, { status: 429, headers: { 'Retry-After': '1' } }));
+      await list.changeProgress(1, 5);
+      expect(list.progressEdits().get(1)?.message).toContain('busy');
+      expect(store.needsRefresh).toBe(false);
+    });
+
+    it('never sends a queued count after sign-out', async () => {
+      const send = vi.fn(listFetch(500).fn);
+      list.useFetch(send);
+      const tap = list.changeProgress(1, 2);
+      await list.clear();
+      await tap;
+      expect(send).not.toHaveBeenCalled();
+      expect(list.progressEdits().size).toBe(0);
+    });
+  });
 });
 
 describe('ListService with the device session', () => {

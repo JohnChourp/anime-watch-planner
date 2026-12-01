@@ -9,6 +9,7 @@ import {
   fetchChanges,
   fetchList,
   RateLimitedError,
+  saveProgress,
   saveStatus,
   type ListEntry,
   type ListStatus,
@@ -35,6 +36,14 @@ interface StatusEdit {
   problem?: boolean;
 }
 
+/** The episode count of one entry on its way to AniList (task 4.2). Only problems stay after it is sent. */
+interface ProgressEdit {
+  mediaId: number;
+  pending: number | null;
+  message: string;
+  problem?: boolean;
+}
+
 /**
  * The user's AniList list, kept on the device. It loads the saved copy at once and fetches the whole list again
  * when there is none, when it is 30 days old, or when the user pulls to refresh. Otherwise, on start or resume and
@@ -53,6 +62,8 @@ export class ListService {
   private readonly unconfirmedWrites = new Map<number, ListStatus>();
   /** An earlier response can confirm a specific tap before it reaches the front of the queue. */
   private readonly confirmedPendingEdits = new WeakSet<StatusEdit>();
+  /** Media ids whose episode count was sent and whose reply may still be missing. */
+  private readonly unconfirmedProgress = new Set<number>();
   /** Bumped on sign-out, so a refresh that finishes afterwards does not save the old user's list. */
   private generation = 0;
 
@@ -69,6 +80,7 @@ export class ListService {
   readonly refreshing = signal(false);
   readonly statusEdits = signal<ReadonlyMap<number, StatusEdit>>(new Map());
   readonly addEdits = signal<ReadonlyMap<number, AddEdit>>(new Map());
+  readonly progressEdits = signal<ReadonlyMap<number, ProgressEdit>>(new Map());
   /** Confirmed edits missing from the device copy. Any successful whole-list write repairs them. */
   readonly unsavedMediaIds = signal<ReadonlySet<number>>(new Set());
   /** A short, plain message when the list could not be fetched. */
@@ -232,7 +244,7 @@ export class ListService {
         if (!sameSession()) return;
         if (error instanceof RateLimitedError && !alreadyUnconfirmed) this.unconfirmedWrites.delete(mediaId);
         // A cancelled dispatch or a definite refusal leaves the previous offline file valid.
-        if (!wasMarked && this.store.needsRefresh && !this.unconfirmedWrites.size && !this.unsavedMediaIds().size) {
+        if (!wasMarked && this.store.needsRefresh && !this.hasUnconfirmed() && !this.unsavedMediaIds().size) {
           await this.store.clearMarker().catch(() => undefined); // If removal fails, the next launch rechecks.
         }
         if (!sameSession()) return;
@@ -251,6 +263,123 @@ export class ListService {
         if (current()) this.setStatusEdit(id, null);
       }
     });
+  }
+
+  /** The episode count to show: the newest tap while it is on its way, else what AniList confirmed. */
+  shownProgress(entry: ListEntry): number {
+    return this.progressEdits().get(entry.id)?.pending ?? entry.progress;
+  }
+
+  /**
+   * Sets the watched episodes of one title (task 4.2): +1 on a card, -1 inside it. Quick taps coalesce into one
+   * write of the last value, through the same serial queue and gate as the status changes. Never below 0 or past
+   * the known episode count. Resolves true once AniList holds this value, false when it was not saved or a newer
+   * tap took over.
+   */
+  async changeProgress(id: number, progress: number): Promise<boolean> {
+    const userId = this.auth.viewer()?.id;
+    const token = this.auth.accessToken();
+    const entry = this.cache()?.entries.find((item) => item.id === id);
+    if (!entry || !userId || !token || this.cache()?.userId !== userId || this.auth.status() !== 'signedIn') {
+      return false;
+    }
+    const episodes = entry.media.episodes;
+    if (!Number.isInteger(progress) || progress < 0 || (episodes != null && progress > episodes)) return false;
+    const mediaId = entry.media.id;
+    if (progress === entry.progress && !this.unconfirmedProgress.has(mediaId) && !this.queuedReads) {
+      this.setProgressEdit(id, null);
+      return true;
+    }
+    let saved = false;
+    const generation = this.generation;
+    const sameSession = () =>
+      this.generation === generation &&
+      this.auth.status() === 'signedIn' &&
+      this.auth.viewer()?.id === userId &&
+      this.auth.accessToken() === token;
+    let edit: ProgressEdit = { mediaId, pending: progress, message: 'Saving to AniList…' };
+    const current = () => this.progressEdits().get(id) === edit;
+    this.setProgressEdit(id, edit);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await this.run(async () => {
+      if (!current()) return;
+      if (!sameSession()) {
+        this.setProgressEdit(id, null);
+        return;
+      }
+      const cache = this.cache();
+      const existing = cache?.entries.find((item) => item.id === id);
+      if (!cache || cache.userId !== userId || existing?.media.id !== mediaId) {
+        this.setProgressEdit(id, {
+          mediaId,
+          pending: null,
+          problem: true,
+          message: 'This title is no longer in your list. Refresh your list.',
+        });
+        return;
+      }
+      if (existing.progress === progress && !this.unconfirmedProgress.has(mediaId)) {
+        this.setProgressEdit(id, null);
+        saved = true;
+        return;
+      }
+      const alreadyUnconfirmed = this.unconfirmedProgress.has(mediaId);
+      const wasMarked = this.store.needsRefresh;
+      let storageBlocked = false;
+      const send: typeof fetch = async (url, init) => {
+        if (!current() || !sameSession()) throw new Error('Episode change cancelled.');
+        try {
+          await this.store.markBeforeEdit();
+        } catch (error) {
+          storageBlocked = true;
+          throw error;
+        }
+        if (!current() || !sameSession()) throw new Error('Episode change cancelled.');
+        this.unconfirmedProgress.add(mediaId);
+        return this.fetchFn(url, init);
+      };
+      try {
+        const confirmed = await saveProgress(token, id, progress, send, {
+          onWait: (seconds) => {
+            if (current() && sameSession()) {
+              edit = { mediaId, pending: progress, message: `AniList is busy. Waiting ${seconds} s…` };
+              this.setProgressEdit(id, edit);
+            }
+          },
+        });
+        if (!sameSession()) return;
+        if (confirmed.media.id !== existing.media.id) throw new Error('AniList returned a different title.');
+        this.unconfirmedProgress.delete(mediaId);
+        // The reply is the whole entry as AniList has it now, status included.
+        this.reconcileStatusEdits([confirmed]);
+        // Only this entry was checked, so the watermark stays where it was.
+        await this.save({ ...cache, entries: cache.entries.map((item) => (item.id === id ? confirmed : item)) }, [
+          mediaId,
+        ]);
+        saved = sameSession() && current();
+      } catch (error) {
+        if (!sameSession()) return;
+        if (error instanceof RateLimitedError && !alreadyUnconfirmed) this.unconfirmedProgress.delete(mediaId);
+        if (!wasMarked && this.store.needsRefresh && !this.hasUnconfirmed() && !this.unsavedMediaIds().size) {
+          await this.store.clearMarker().catch(() => undefined); // If removal fails, the next launch rechecks.
+        }
+        if (!sameSession()) return;
+        if (error instanceof UnauthorizedError) {
+          await this.auth.expire();
+        } else if (current()) {
+          const message = storageBlocked
+            ? 'No change was sent. Check device storage and try again.'
+            : error instanceof RateLimitedError
+              ? 'AniList is busy. Try again in a minute.'
+              : 'Could not save the episode count. Try again or refresh your list.';
+          this.setProgressEdit(id, { mediaId, pending: null, problem: true, message });
+        }
+      } finally {
+        // A newer tap owns the edit now; a problem replaced it with its own message.
+        if (current()) this.setProgressEdit(id, null);
+      }
+    });
+    return saved;
   }
 
   /**
@@ -324,7 +453,7 @@ export class ListService {
           unchanged &&
           !wasMarked &&
           this.store.needsRefresh &&
-          !this.unconfirmedWrites.size &&
+          !this.hasUnconfirmed() &&
           !this.unsavedMediaIds().size
         ) {
           await this.store.clearMarker().catch(() => undefined); // If removal fails, the next launch rechecks.
@@ -357,6 +486,20 @@ export class ListService {
       else next.delete(mediaId);
       return next;
     });
+  }
+
+  private setProgressEdit(id: number, edit: ProgressEdit | null): void {
+    this.progressEdits.update((edits) => {
+      const next = new Map(edits);
+      if (edit) next.set(id, edit);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  /** A sent write may have reached AniList without its reply: the next start must fetch the whole list. */
+  private hasUnconfirmed(): boolean {
+    return this.unconfirmedWrites.size > 0 || this.unconfirmedProgress.size > 0;
   }
 
   private setStatusEdit(id: number, edit: StatusEdit | null): void {
@@ -399,8 +542,10 @@ export class ListService {
       }
       if (cache && cache.userId !== viewerId) {
         this.unconfirmedWrites.clear();
+        this.unconfirmedProgress.clear();
         this.statusEdits.set(new Map());
         this.addEdits.set(new Map());
+        this.progressEdits.set(new Map());
         this.unsavedMediaIds.set(new Set());
         this.show(null);
         cache = null;
@@ -422,8 +567,10 @@ export class ListService {
   async clear(): Promise<void> {
     this.generation++;
     this.unconfirmedWrites.clear();
+    this.unconfirmedProgress.clear();
     this.statusEdits.set(new Map());
     this.addEdits.set(new Map());
+    this.progressEdits.set(new Map());
     this.unsavedMediaIds.set(new Set());
     this.loaded = false;
     this.show(null);
@@ -534,9 +681,18 @@ export class ListService {
 
   /** A read confirms the server state. Keep newer taps and feedback for any titles the read did not cover. */
   private reconcileStatusEdits(entries: readonly ListEntry[], fullList = false): number[] {
-    if (!this.unconfirmedWrites.size && !this.statusEdits().size) return [];
+    if (!this.hasUnconfirmed() && !this.statusEdits().size && !this.progressEdits().size) return [];
     const checked = new Map(entries.map((entry) => [entry.media.id, entry]));
     const changedMediaIds = new Set<number>();
+    // A read shows whether a sent episode count arrived; the device copy must keep what it shows.
+    for (const mediaId of this.unconfirmedProgress) {
+      if (checked.has(mediaId)) changedMediaIds.add(mediaId);
+      if (fullList || checked.has(mediaId)) this.unconfirmedProgress.delete(mediaId);
+    }
+    this.progressEdits.update(
+      (edits) =>
+        new Map([...edits].filter(([, edit]) => edit.pending !== null || (!fullList && !checked.has(edit.mediaId)))),
+    );
     for (const [mediaId, before] of this.unconfirmedWrites) {
       const after = checked.get(mediaId);
       if (after && after.status !== before) changedMediaIds.add(mediaId);
@@ -567,7 +723,7 @@ export class ListService {
   private async save(list: CachedList, editedMediaIds: readonly number[]): Promise<void> {
     this.show(list);
     try {
-      await this.store.write(list, this.unconfirmedWrites.size > 0);
+      await this.store.write(list, this.hasUnconfirmed());
       if (this.cache() === list && this.unsavedMediaIds().size) this.unsavedMediaIds.set(new Set());
     } catch {
       if (this.cache() === list && editedMediaIds.length) {

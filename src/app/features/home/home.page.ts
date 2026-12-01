@@ -5,8 +5,11 @@ import {
   IonButtons,
   IonContent,
   IonHeader,
+  IonLabel,
   IonRefresher,
   IonRefresherContent,
+  IonSegment,
+  IonSegmentButton,
   IonSpinner,
   IonTitle,
   IonToolbar,
@@ -14,9 +17,11 @@ import {
 } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth/auth.service';
-import type { ListEntry } from '../../core/list/anilist-list';
+import type { ListEntry, ListStatus } from '../../core/list/anilist-list';
 import { ListService } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
+
+import { AnimeCardComponent } from './anime-card.component';
 
 @Component({
   selector: 'app-home',
@@ -33,7 +38,11 @@ import { STATUS_CHOICES } from '../../core/list/status-choices';
     IonSpinner,
     IonRefresher,
     IonRefresherContent,
+    IonSegment,
+    IonSegmentButton,
+    IonLabel,
     RouterLink,
+    AnimeCardComponent,
   ],
 })
 export class HomePage {
@@ -68,6 +77,24 @@ export class HomePage {
     },
   });
   protected readonly selected = computed(() => this.list.entries()?.find((entry) => entry.id === this.selectedId()));
+  /** The open card's tab follows its status, so a status change keeps the card in view. Watching first. */
+  protected readonly tab = linkedSignal<ListStatus | undefined, ListStatus>({
+    source: () => this.selected()?.status,
+    computation: (status, previous) => status ?? previous?.value ?? 'CURRENT',
+  });
+  protected readonly tabLabel = computed(() => STATUS_CHOICES.find((choice) => choice.value === this.tab())?.label);
+  protected readonly counts = computed(() => {
+    const counts = new Map<ListStatus, number>();
+    for (const entry of this.list.entries() ?? []) counts.set(entry.status, (counts.get(entry.status) ?? 0) + 1);
+    return counts;
+  });
+  /** The titles of the chosen status, by name, so a card never jumps while its episodes change. */
+  protected readonly cards = computed(() => {
+    const labels = this.titleLabels();
+    return (this.list.entries() ?? [])
+      .filter((entry) => entry.status === this.tab())
+      .sort((a, b) => (labels.get(a.media.id) ?? '').localeCompare(labels.get(b.media.id) ?? ''));
+  });
   /** "437 anime · updated today", or what is happening while there is no list yet. */
   protected readonly listSummary = computed(() => {
     const entries = this.list.entries();
@@ -80,6 +107,15 @@ export class HomePage {
     }
     return `${entries.length} anime · updated ${updatedLabel(checkedAt, Math.max(this.list.now(), checkedAt))}`;
   });
+
+  protected chooseTab(status: ListStatus): void {
+    this.selectedId.set(null);
+    this.tab.set(status);
+  }
+
+  protected toggle(id: number): void {
+    this.selectedId.update((open) => (open === id ? null : id));
+  }
 
   protected async refresh(event: RefresherCustomEvent): Promise<void> {
     try {

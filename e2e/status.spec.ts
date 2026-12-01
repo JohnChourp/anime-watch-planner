@@ -42,6 +42,24 @@ async function simulateFullDisk(page: Page, readOnly = false) {
   }, readOnly);
 }
 
+/** Opens the card of a title, on whichever status tab it is (task 4.2 replaced the title picker). */
+async function openCard(page: Page, title: string) {
+  const card = page.locator('.card-main').filter({ has: page.locator('.title').getByText(title, { exact: true }) });
+  await expect(page.locator('ion-segment')).toBeVisible();
+  for (const tab of await page.locator('ion-segment-button').all()) {
+    await tab.click();
+    // Wait until the chosen tab's cards are on screen before looking for the title.
+    const name = ((await tab.textContent()) ?? '').trim().split(/\s+/)[0];
+    await expect(page.locator('.cards')).toHaveAttribute('aria-label', name);
+    if (await card.count()) break;
+  }
+  if ((await card.getAttribute('aria-expanded')) !== 'true') await card.click();
+}
+
+async function closeCard(page: Page) {
+  await page.locator('.card-main[aria-expanded="true"]').click();
+}
+
 test.beforeEach(async ({ page }) => {
   // Restore the session through the web storage adapter in this isolated browser context.
   await page.addInitScript(() => {
@@ -97,7 +115,7 @@ test('changes only the selected existing anime and shows a change from AniList a
     return route.fulfill({ json: { data: { SaveMediaListEntry: entry(22, 'Second title', status) } } });
   });
   await page.goto('/');
-  await page.getByLabel('Anime in your list').selectOption({ label: 'Second title' });
+  await openCard(page, 'Second title');
   const statusButton = (name: string) => page.getByRole('button', { name, exact: true });
   await expect(statusButton('Planning')).toHaveAttribute('aria-pressed', 'true');
   await statusButton('Watching').click();
@@ -111,7 +129,7 @@ test('changes only the selected existing anime and shows a change from AniList a
   status = 'PAUSED';
   await page.locator('ion-refresher').dispatchEvent('ionRefresh');
   await expect(statusButton('Paused')).toHaveAttribute('aria-pressed', 'true');
-  await page.getByLabel('Anime in your list').selectOption({ label: 'First title' });
+  await openCard(page, 'First title');
   await expect(statusButton('Completed')).toHaveAttribute('aria-pressed', 'true');
   expect({ writes, fullReads }).toEqual({ writes: 2, fullReads: 2 });
 });
@@ -154,28 +172,21 @@ test('distinguishes namesakes and keeps a delayed failure attached to its anime 
     return route.fulfill({ status: 503, json: {} });
   });
   await page.goto('/');
-  const picker = page.getByLabel('Anime in your list');
-  const labels = [
-    'Choose a title',
-    'Twin (1999, TV)',
-    'Twin (2020, Movie) #122',
-    'Twin (2020, Movie) #133',
-    'Twin #144',
-  ];
-  await expect(picker.locator('option')).toHaveText(labels);
-  await picker.selectOption({ label: labels[2] });
+  const labels = ['', 'Twin (1999, TV)', 'Twin (2020, Movie) #122', 'Twin (2020, Movie) #133', 'Twin #144'];
+  await expect(page.locator('.card-main .title')).toHaveText(labels.slice(1));
+  await openCard(page, labels[2]);
   await page.getByRole('button', { name: 'Paused', exact: true }).click();
   await expect.poll(() => writes).toEqual([22]);
-  await picker.selectOption({ label: labels[1] });
+  await openCard(page, labels[1]);
   release();
   const failure = page.getByRole('alert').filter({ hasText: 'Could not confirm' });
   await expect(failure).toHaveText(/^Twin \(2020, Movie\) #122.*Could not confirm/);
   await expect(page.getByRole('button', { name: 'Watching', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await picker.selectOption({ label: labels[2] });
+  await openCard(page, labels[2]);
   await expect(page.getByText(/Could not confirm/)).toHaveCount(1);
-  await picker.selectOption('');
+  await closeCard(page);
   await expect(failure).toBeVisible();
-  await picker.selectOption('11');
+  await openCard(page, labels[1]);
   await page.getByRole('button', { name: 'Dropped', exact: true }).click();
   await expect(failure).toHaveCount(2);
   await expect(failure.filter({ hasText: labels[1] })).toBeVisible();
@@ -202,14 +213,13 @@ test('explains how to enable editing after an offline start and enables it on pu
     });
   });
   await page.goto('/');
-  const picker = page.getByLabel('Anime in your list');
-  await picker.selectOption('11');
+  await openCard(page, 'First title');
   await expect(page.getByRole('button', { name: 'Paused' })).toBeEnabled();
   // Rendering precedes the final file rename. Read the same offline file the next launch will open.
   await expect.poll(() => readOfflineList(page)).toMatchObject({ userId: 5, entries: [{ id: 11, status: 'CURRENT' }] });
   online = false;
   await page.reload();
-  await picker.selectOption('11');
+  await openCard(page, 'First title');
   const hint = page.getByText(/Reconnect.*pull down to refresh/i);
   await expect(hint).toBeVisible();
   await expect(page.locator('fieldset button:disabled')).toHaveCount(6);
@@ -242,7 +252,7 @@ test('shows the offline warning when a refresh confirms the selected status befo
     });
   });
   await page.goto('/');
-  await page.getByLabel('Anime in your list').selectOption('11');
+  await openCard(page, 'First title');
   await expect.poll(() => readOfflineList(page)).toMatchObject({ entries: [{ status: 'CURRENT' }] });
   await simulateFullDisk(page);
   await page.locator('ion-refresher').dispatchEvent('ionRefresh');
@@ -262,7 +272,7 @@ test('shows the offline warning when a refresh confirms the selected status befo
   expect(writes).toBe(0);
 });
 
-test('starts offline with a damaged cache and restores the picker when AniList is reachable', async ({ page }) => {
+test('starts offline with a damaged cache and restores the list when AniList is reachable', async ({ page }) => {
   let online = true;
   let reads = 0;
   await page.route('https://graphql.anilist.co/**', (route) => {
@@ -283,9 +293,9 @@ test('starts offline with a damaged cache and restores the picker when AniList i
   });
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  const picker = page.getByLabel('Anime in your list');
+  const picker = page.locator('.cards');
   await page.goto('/');
-  await picker.selectOption('11');
+  await openCard(page, 'First title');
   await expect.poll(() => readOfflineList(page)).toMatchObject({ userId: 5 });
   await page.evaluate(
     async (options) => {
@@ -302,7 +312,7 @@ test('starts offline with a damaged cache and restores the picker when AniList i
   await expect(picker).toHaveCount(0);
   online = true;
   await page.locator('ion-refresher').dispatchEvent('ionRefresh');
-  await picker.selectOption('11');
+  await openCard(page, 'First title');
   await expect(page.getByRole('button', { name: 'Watching', exact: true })).toHaveAttribute('aria-pressed', 'true');
   expect(errors).toEqual([]);
   expect(reads).toBe(2);
@@ -332,9 +342,9 @@ test('restores the confirmed status on restart even while the old offline file i
       },
     });
   });
-  const picker = page.getByLabel('Anime in your list');
+  const picker = page.locator('.cards');
   await page.goto('/');
-  await picker.selectOption('11');
+  await openCard(page, 'First title');
   await expect.poll(() => readOfflineList(page)).toMatchObject({ entries: [{ status: 'CURRENT' }] });
   await simulateFullDisk(page);
   await page.getByRole('button', { name: 'Paused', exact: true }).click();
@@ -347,7 +357,7 @@ test('restores the confirmed status on restart even while the old offline file i
   await expect(picker).toHaveCount(0);
   online = true;
   await page.reload();
-  await picker.selectOption('11');
+  await openCard(page, 'First title');
   await expect(page.getByRole('button', { name: 'Paused', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => readOfflineList(page)).toMatchObject({ entries: [{ status: 'PAUSED' }] });
   expect(fullReads).toBe(2);
@@ -390,10 +400,9 @@ for (const interruption of [
       if (interruption === 'storage unavailable after sending') await simulateFullDisk(page, true);
       return route.fulfill({ json: { data: { SaveMediaListEntry: entry(11, 'First title', status) } } });
     });
-    const picker = page.getByLabel('Anime in your list');
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     await page.goto('/');
-    await picker.selectOption('11');
+    await openCard(page, 'First title');
     await expect.poll(() => readOfflineList(page)).toMatchObject({ entries: [{ status: 'CURRENT' }] });
     const blocked = interruption === 'storage unavailable before sending';
     if (blocked) await simulateFullDisk(page, true);
@@ -407,7 +416,7 @@ for (const interruption of [
     expect(writes).toEqual(blocked ? [] : ['PAUSED']);
     expect(await readOfflineList(page)).toMatchObject({ entries: [{ status: 'CURRENT' }] });
     await page.reload();
-    await picker.selectOption('11');
+    await openCard(page, 'First title');
     await expect(button(blocked ? 'Watching' : 'Paused')).toHaveAttribute('aria-pressed', 'true');
     expect(reads).toBe(blocked ? 1 : 2);
     if (blocked) {
@@ -441,7 +450,7 @@ test('can restore the displayed status after AniList saves an edit but its reply
     return route.fulfill({ json: { data: { SaveMediaListEntry: entry(11, 'First title', variables.status) } } });
   });
   await page.goto('/');
-  await page.getByLabel('Anime in your list').selectOption('11');
+  await openCard(page, 'First title');
   const watching = page.getByRole('button', { name: 'Watching', exact: true });
   await expect(watching).toBeDisabled();
   await page.getByRole('button', { name: 'Paused', exact: true }).click();
@@ -473,8 +482,7 @@ test('keeps a title-specific storage warning until the offline list is actually 
     return route.fulfill({ json: { data: { SaveMediaListEntry: row } } });
   });
   await page.goto('/');
-  const picker = page.getByLabel('Anime in your list');
-  await picker.selectOption('11');
+  await openCard(page, 'First title');
   await expect
     .poll(() => readOfflineList(page))
     .toMatchObject({
@@ -489,11 +497,11 @@ test('keeps a title-specific storage warning until the offline list is actually 
   await expect.poll(() => writes).toEqual([11]);
   await button('Dropped').click();
   await button('Paused').click();
-  await picker.selectOption('22');
+  await openCard(page, 'Second title');
   release();
   const warning = page.getByRole('alert').filter({ hasText: 'offline copy on this device' });
   await expect(warning).toContainText('First title');
-  await picker.selectOption('11');
+  await openCard(page, 'First title');
   await expect(page.getByText('Saved to AniList.', { exact: true })).toBeVisible();
   await button('Dropped').click();
   const remoteError = page.getByRole('alert').filter({ hasText: 'Could not confirm' });
@@ -505,7 +513,7 @@ test('keeps a title-specific storage warning until the offline list is actually 
     .poll(() => readOfflineList(page))
     .toMatchObject({ entries: [{ status: 'CURRENT' }, { status: 'CURRENT' }] });
   await page.evaluate(() => sessionStorage.removeItem('disk-full'));
-  await picker.selectOption('22');
+  await openCard(page, 'Second title');
   await button('Completed').click();
   await expect(button('Completed')).toHaveAttribute('aria-pressed', 'true');
   await expect
@@ -514,4 +522,88 @@ test('keeps a title-specific storage warning until the offline list is actually 
   await expect(warning).toHaveCount(0);
   await expect(remoteError).toContainText('First title');
   expect(writes).toEqual([11, 11, 22]);
+});
+
+test('shows the list by status and adds an episode with one tap, asking on the last one (4.2)', async ({ page }) => {
+  const rows = [
+    { ...entry(11, 'Bravo', 'CURRENT'), progress: 10 },
+    { ...entry(22, 'Alpha', 'CURRENT'), progress: 3 },
+    entry(33, 'Charlie', 'PLANNING'),
+  ].map((row) => ({ ...row, media: { ...row.media, episodes: 12 } }));
+  const writes: Record<string, unknown>[] = [];
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    const { query, variables } = route.request().postDataJSON();
+    if (query.includes('Viewer')) return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
+    if (query.includes('MediaListCollection')) {
+      return route.fulfill({
+        json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries: rows }] } } },
+      });
+    }
+    writes.push(variables);
+    const row = rows.find((item) => item.id === variables.id)!;
+    Object.assign(row, variables.progress === undefined ? {} : { progress: variables.progress });
+    Object.assign(row, variables.status === undefined ? {} : { status: variables.status });
+    return route.fulfill({ json: { data: { SaveMediaListEntry: row } } });
+  });
+  await page.goto('/');
+  await expect(page.locator('ion-segment-button')).toHaveText([
+    'Watching 2',
+    'Planning 1',
+    'Completed 0',
+    'Rewatching 0',
+    'Paused 0',
+    'Dropped 0',
+  ]);
+  await expect(page.locator('.card-main .title')).toHaveText(['Alpha', 'Bravo']);
+  await expect(page.locator('.card-main .progress')).toHaveText(['3 / 12', '10 / 12']);
+
+  const plus = (title: string) => page.getByRole('button', { name: `Watched one more episode of ${title}` });
+  await plus('Alpha').click();
+  await plus('Alpha').click();
+  await expect(page.locator('.card-main .progress').first()).toHaveText('5 / 12');
+  await expect.poll(() => writes).toEqual([{ id: 22, progress: 5 }]);
+
+  await plus('Bravo').click();
+  await plus('Bravo').click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('Mark as Completed?');
+  await ask.getByRole('button', { name: 'Completed' }).click();
+  await expect
+    .poll(() => writes.slice(1))
+    .toEqual([
+      { id: 11, progress: 12 },
+      { id: 11, status: 'COMPLETED' },
+    ]);
+  await expect(page.locator('ion-segment-button').first()).toHaveText('Watching 1');
+  await expect(plus('Bravo')).toHaveCount(0);
+
+  await openCard(page, 'Alpha');
+  await page.getByRole('button', { name: 'One episode less of Alpha' }).click();
+  await expect.poll(() => writes.at(-1)).toEqual({ id: 22, progress: 4 });
+  await page.locator('ion-segment-button', { hasText: 'Planning' }).click();
+  await expect(page.locator('.card-main .title')).toHaveText(['Charlie']);
+});
+
+test('a failed last episode stays on its card and never asks to mark the title Completed (4.2)', async ({ page }) => {
+  const row = { ...entry(44, 'Delta', 'CURRENT'), progress: 11 };
+  row.media = { ...row.media, episodes: 12 } as typeof row.media;
+  const writes: Record<string, unknown>[] = [];
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    const { query, variables } = route.request().postDataJSON();
+    if (query.includes('Viewer')) return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
+    if (query.includes('MediaListCollection')) {
+      return route.fulfill({
+        json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries: [row] }] } } },
+      });
+    }
+    writes.push(variables);
+    return route.fulfill({ status: 503, json: { errors: [{ message: 'Unavailable' }] } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Watched one more episode of Delta' }).click();
+  const card = page.locator('.card', { hasText: 'Delta' });
+  await expect(card.getByRole('alert')).toHaveText(/Could not save the episode count/);
+  await expect(card.locator('.progress')).toHaveText('11 / 12');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(writes).toEqual([{ id: 44, progress: 12 }]);
 });
