@@ -21,6 +21,8 @@ import { STATUS_CHOICES } from '../../core/list/status-choices';
 export class AnimeCardComponent {
   readonly entry = input.required<ListEntry>();
   readonly title = input.required<string>();
+  /** "#2 of 7 · Recap": its place in the franchise watch order (task 4.3). Empty for a franchise of one. */
+  readonly order = input('');
   readonly open = input(false);
   readonly toggled = output();
 

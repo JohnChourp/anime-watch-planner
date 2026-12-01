@@ -6,7 +6,7 @@ import { ANILIST } from '../auth/anilist.config';
 export const LIST_STATUSES = ['CURRENT', 'PLANNING', 'COMPLETED', 'DROPPED', 'PAUSED', 'REPEATING'] as const;
 export type ListStatus = (typeof LIST_STATUSES)[number];
 
-interface ListDate {
+export interface ListDate {
   year: number | null;
   month: number | null;
   day: number | null;
@@ -36,6 +36,24 @@ export interface ListEntry {
     season: string | null;
     seasonYear: number | null;
     nextEpisode: { episode: number; airingAt: number } | null;
+    /** List entries only (task 4.3); search results have none. */
+    startDate?: ListDate | null;
+    /** Related anime, for franchise grouping and watch order (task 4.3, decision A1). List entries only. */
+    relations?: Relation[];
+  };
+}
+
+/** One related anime, as AniList links it (task 4.3). Manga and novels are left out. */
+export interface Relation {
+  /** AniList relation type, version 2: SEQUEL, PREQUEL, PARENT, SIDE_STORY, SUMMARY, … */
+  type: string;
+  media: {
+    id: number;
+    title: { romaji: string | null; english: string | null };
+    format: string | null;
+    status: string | null;
+    episodes: number | null;
+    startDate: ListDate | null;
   };
 }
 
@@ -60,13 +78,26 @@ const MEDIA_FIELDS = `
     coverImage { large }
     nextAiringEpisode { episode airingAt }`;
 
-/** The entry fields both queries ask for (decided 2026-11-25: list fields only). */
+/**
+ * The related anime of a list entry (task 4.3, decision A1): one call still brings the whole list.
+ * Measured 2026-12-01 on a 438-entry list: 1 call, 739 KB, 1.5 s.
+ */
+const RELATION_FIELDS = `
+    startDate { year month day }
+    relations {
+      edges {
+        relationType(version: 2)
+        node { id type format status episodes title { romaji english } startDate { year month day } }
+      }
+    }`;
+
+/** The entry fields both queries ask for (list fields, decided 2026-11-25, and relations, task 4.3). */
 const ENTRY_FIELDS = `
   id status progress repeat updatedAt
   startedAt { year month day }
   completedAt { year month day }
   score(format: POINT_10_DECIMAL)
-  media { ${MEDIA_FIELDS} }`;
+  media { ${MEDIA_FIELDS} ${RELATION_FIELDS} }`;
 
 const QUERY = `query ($userId: Int, $chunk: Int, $perChunk: Int) {
   MediaListCollection(userId: $userId, type: ANIME, chunk: $chunk, perChunk: $perChunk, forceSingleCompletedList: true) {
@@ -121,6 +152,21 @@ interface RawEntry {
     title: { romaji: string | null; english: string | null } | null;
     coverImage: { large: string | null } | null;
     nextAiringEpisode: { episode: number; airingAt: number } | null;
+    startDate?: ListDate | null;
+    relations?: { edges: (RawRelation | null)[] | null } | null;
+  } | null;
+}
+
+interface RawRelation {
+  relationType: string | null;
+  node: {
+    id: number;
+    type: string | null;
+    format: string | null;
+    status: string | null;
+    episodes: number | null;
+    title: { romaji: string | null; english: string | null } | null;
+    startDate: ListDate | null;
   } | null;
 }
 
@@ -364,8 +410,29 @@ function toEntry(raw: RawEntry): ListEntry | null {
     startedAt: raw.startedAt ?? null,
     completedAt: raw.completedAt ?? null,
     updatedAt: raw.updatedAt ?? 0,
-    media: toMedia(media),
+    media: { ...toMedia(media), startDate: media.startDate ?? null, relations: toRelations(media.relations?.edges) },
   };
+}
+
+/** Only anime: the app plans what to watch, so manga and novels never join a franchise group. */
+function toRelations(edges: (RawRelation | null)[] | null | undefined): Relation[] {
+  const relations: Relation[] = [];
+  for (const edge of edges ?? []) {
+    const node = edge?.node;
+    if (!node || node.type !== 'ANIME' || !edge.relationType) continue;
+    relations.push({
+      type: edge.relationType,
+      media: {
+        id: node.id,
+        title: { romaji: node.title?.romaji ?? null, english: node.title?.english ?? null },
+        format: node.format,
+        status: node.status,
+        episodes: node.episodes,
+        startDate: node.startDate ?? null,
+      },
+    });
+  }
+  return relations;
 }
 
 function toMedia(media: RawMedia): Media {
