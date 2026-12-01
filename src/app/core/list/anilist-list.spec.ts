@@ -81,8 +81,64 @@ describe('fetchList', () => {
         season: 'FALL',
         seasonYear: 2026,
         nextEpisode: { episode: 4, airingAt: 1_800_000_000 },
+        startDate: null,
+        relations: [],
       },
     });
+  });
+
+  it('keeps the related anime of each entry, never manga or broken edges (task 4.3)', async () => {
+    const node = (id: number, type: string) => ({
+      id,
+      type,
+      format: 'TV',
+      status: 'FINISHED',
+      episodes: 12,
+      title: { romaji: `Related ${id}`, english: null },
+      startDate: { year: 2020, month: 4, day: null },
+    });
+    const withRelations = {
+      ...raw(1),
+      media: {
+        ...raw(1).media,
+        startDate: { year: 2019, month: 1, day: 5 },
+        relations: {
+          edges: [
+            { relationType: 'SEQUEL', node: node(20, 'ANIME') },
+            { relationType: 'SOURCE', node: node(30, 'MANGA') },
+            { relationType: null, node: node(40, 'ANIME') },
+            { relationType: 'SIDE_STORY', node: null },
+            null,
+          ],
+        },
+      },
+    };
+    const { fn } = fakeFetch([{ status: 200, body: page([withRelations]) }]);
+    const [entry] = await fetchList('tok', 7, fn);
+    expect(entry.media.startDate).toEqual({ year: 2019, month: 1, day: 5 });
+    expect(entry.media.relations).toEqual([
+      {
+        type: 'SEQUEL',
+        media: {
+          id: 20,
+          title: { romaji: 'Related 20', english: null },
+          format: 'TV',
+          status: 'FINISHED',
+          episodes: 12,
+          startDate: { year: 2020, month: 4, day: null },
+        },
+      },
+    ]);
+  });
+
+  it('asks for relations with the version that names every relation type', async () => {
+    let query = '';
+    const fn = (async (_url: string, init: RequestInit) => {
+      query = (JSON.parse(String(init.body)) as { query: string }).query;
+      return new Response(JSON.stringify(page([])), { status: 200 });
+    }) as unknown as typeof fetch;
+    await fetchList('tok', 7, fn);
+    expect(query).toContain('relationType(version: 2)');
   });
 
   it('asks for the next chunk while AniList says there is one, and keeps each entry once', async () => {

@@ -45,14 +45,27 @@
         }
       </ion-segment>
       <ul class="cards" [attr.aria-label]="tabLabel()">
-        @for (entry of cards(); track entry.id) {
-        <li>
-          <app-anime-card
-            [entry]="entry"
-            [title]="titleLabels().get(entry.media.id) ?? ''"
-            [open]="entry.id === selectedId()"
-            (toggled)="toggle(entry.id)"
-          />
+        @for (group of groups(); track group.key) {
+        <li [class.franchise]="group.many">
+          @if (group.many) {
+          <h3>{{ group.title }}</h3>
+          }
+          <ul class="group" [attr.aria-label]="group.title">
+            @for (card of group.cards; track card.entry.id) {
+            <li>
+              <app-anime-card
+                [entry]="card.entry"
+                [title]="titleLabels().get(card.entry.media.id) ?? ''"
+                [order]="card.order"
+                [open]="card.entry.id === selectedId()"
+                (toggled)="toggle(card.entry.id)"
+              />
+            </li>
+            }
+          </ul>
+          @if (group.missing.length) {
+          <p class="missing">Not in your list: {{ group.missing.join(' · ') }}</p>
+          }
         </li>
         } @empty {
         <li class="empty">No anime in {{ tabLabel() }}.</li>

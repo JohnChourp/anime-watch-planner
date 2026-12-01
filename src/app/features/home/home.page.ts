@@ -18,6 +18,7 @@ import {
 
 import { AuthService } from '../../core/auth/auth.service';
 import type { ListEntry, ListStatus } from '../../core/list/anilist-list';
+import { groupFranchises, type FranchiseItem } from '../../core/list/franchise';
 import { ListService } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
 
@@ -88,12 +89,34 @@ export class HomePage {
     for (const entry of this.list.entries() ?? []) counts.set(entry.status, (counts.get(entry.status) ?? 0) + 1);
     return counts;
   });
-  /** The titles of the chosen status, by name, so a card never jumps while its episodes change. */
-  protected readonly cards = computed(() => {
+  protected readonly franchises = computed(() => groupFranchises(this.list.entries() ?? []));
+  /**
+   * The titles of the chosen status by franchise, each in watch order (task 4.3, B1). Groups go by name, so a card
+   * never jumps while its episodes change. A franchise of one anime is a plain card, as before.
+   */
+  protected readonly groups = computed(() => {
     const labels = this.titleLabels();
-    return (this.list.entries() ?? [])
-      .filter((entry) => entry.status === this.tab())
-      .sort((a, b) => (labels.get(a.media.id) ?? '').localeCompare(labels.get(b.media.id) ?? ''));
+    const tab = this.tab();
+    const groups = [];
+    for (const { key, items } of this.franchises()) {
+      const cards = items.filter((item) => item.entry?.status === tab);
+      if (!cards.length) continue;
+      const many = items.length > 1;
+      const head = items.find((item) => item.format === 'TV') ?? items[0];
+      groups.push({
+        key,
+        title: many ? itemName(head) : (labels.get(cards[0].mediaId) ?? ''),
+        many,
+        cards: cards.map((item) => ({
+          entry: item.entry as ListEntry,
+          order: [many ? `#${item.position} of ${items.length}` : '', item.recap ? 'Recap' : '']
+            .filter(Boolean)
+            .join(' · '),
+        })),
+        missing: items.filter((item) => !item.entry).map(missingLabel),
+      });
+    }
+    return groups.sort((a, b) => a.title.localeCompare(b.title));
   });
   /** "437 anime · updated today", or what is happening while there is no list yet. */
   protected readonly listSummary = computed(() => {
@@ -150,6 +173,17 @@ function pickerLabels(entries: ListEntry[]): Map<number, string> {
       return [media.id, label];
     }),
   );
+}
+
+function itemName(item: FranchiseItem): string {
+  return item.title.english || item.title.romaji || `Anime #${item.mediaId}`;
+}
+
+/** "Season 2 (TV)", "Chronicle (Movie, recap)": a piece of the franchise the list does not have. */
+function missingLabel(item: FranchiseItem): string {
+  const format = item.format === 'MOVIE' ? 'Movie' : item.format?.replaceAll('_', ' ');
+  const details = [format, item.recap ? 'recap' : ''].filter(Boolean).join(', ');
+  return details ? `${itemName(item)} (${details})` : itemName(item);
 }
 
 function duplicates(labels: string[]): Set<string> {

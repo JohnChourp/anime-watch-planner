@@ -8,6 +8,9 @@
     <span class="card-text">
       <span class="title">{{ title() }}</span>
       <span class="progress">{{ progressLabel() }}</span>
+      @if (order()) {
+        <span class="progress order">{{ order() }}</span>
+      }
     </span>
   </button>
   <button

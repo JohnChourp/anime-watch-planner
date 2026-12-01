@@ -607,3 +607,56 @@ test('a failed last episode stays on its card and never asks to mark the title C
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(writes).toEqual([{ id: 44, progress: 12 }]);
 });
+
+test('groups each franchise in watch order and names the pieces missing from the list (4.3)', async ({ page }) => {
+  const node = (id: number, romaji: string, format: string, year: number) => ({
+    id,
+    type: 'ANIME',
+    format,
+    status: 'FINISHED',
+    episodes: 12,
+    title: { romaji, english: null },
+    startDate: { year, month: 1, day: 1 },
+  });
+  const show = (id: number, title: string, year: number, edges: unknown[]) => ({
+    ...entry(id, title, 'PLANNING'),
+    media: {
+      ...entry(id, title, 'PLANNING').media,
+      format: 'TV',
+      episodes: 12,
+      startDate: { year, month: 1, day: 1 },
+      relations: { edges },
+    },
+  });
+  const rows = [
+    // Season 3 comes after season 2, which is not in the list but is shown as missing.
+    show(3, 'Titan Season 3', 2018, [{ relationType: 'PREQUEL', node: node(102, 'Titan Season 2', 'TV', 2017) }]),
+    show(1, 'Titan', 2013, [
+      { relationType: 'SEQUEL', node: node(102, 'Titan Season 2', 'TV', 2017) },
+      { relationType: 'SUMMARY', node: node(150, 'Titan Chronicle', 'MOVIE', 2020) },
+      { relationType: 'SPIN_OFF', node: node(160, 'Titan School', 'TV', 2015) },
+    ]),
+    show(9, 'Alone', 2020, []),
+  ];
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    const { query } = route.request().postDataJSON();
+    if (query.includes('Viewer')) return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
+    return route.fulfill({
+      json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries: rows }] } } },
+    });
+  });
+  await page.goto('/');
+  await page.locator('ion-segment-button', { hasText: 'Planning' }).click();
+  await expect(page.locator('.cards')).toHaveAttribute('aria-label', 'Planning');
+
+  await expect(page.locator('.franchise h3')).toHaveText(['Titan']);
+  const titan = page.getByRole('list', { name: 'Titan' });
+  await expect(titan.locator('.title')).toHaveText(['Titan', 'Titan Season 3']);
+  await expect(titan.locator('.order')).toHaveText(['#1 of 4', '#3 of 4']);
+  await expect(page.locator('.missing')).toHaveText(
+    'Not in your list: Titan Season 2 (TV) · Titan Chronicle (Movie, recap)',
+  );
+  // A franchise of one stays a plain card, without a heading or an order.
+  await expect(page.getByRole('list', { name: 'Alone' }).locator('.order')).toHaveCount(0);
+  await expect(page.locator('.card-main .title')).toHaveText(['Alone', 'Titan', 'Titan Season 3']);
+});
