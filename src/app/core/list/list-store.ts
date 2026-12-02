@@ -10,6 +10,8 @@ export interface CachedList {
   version: number;
   /** The AniList user the list belongs to. */
   userId: number;
+  /** That user's AniList name, shown while the app starts without a network (G4 improvements, point 7). */
+  userName?: string;
   /** Absent on older files, which need online owner verification before display. */
   sessionId?: string;
   /** Device time of the last full refresh, in ms (for the 30-day TTL). */
@@ -60,7 +62,9 @@ export class ListStore {
       }
       // Files saved before task 3.2 have no checkedAt: their last check was the full refresh.
       const checkedAt = Number.isFinite(value.checkedAt) ? value.checkedAt : value.fetchedAt;
-      return { ...value, checkedAt } as CachedList;
+      // A name that is not text is left out; the list itself is still good.
+      const userName = typeof value.userName === 'string' && value.userName ? value.userName : undefined;
+      return { ...value, checkedAt, userName } as CachedList;
     } catch {
       return null; // No file yet, or a damaged one: fetch again.
     }

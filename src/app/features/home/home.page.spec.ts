@@ -87,6 +87,92 @@ describe('HomePage sign out (G4)', () => {
   });
 });
 
+describe('HomePage names (G4)', () => {
+  const media = (id: number, english: string | null, romaji: string, relations: unknown[] = []) => ({
+    id,
+    title: { english, romaji },
+    format: 'TV',
+    status: 'FINISHED',
+    startDate: { year: 2020 + id, month: 1, day: 1 },
+    relations,
+  });
+  const link = (type: string, id: number, english: string | null, romaji: string) => ({
+    type,
+    media: { id, title: { english, romaji }, format: 'TV', status: 'FINISHED', episodes: 12, startDate: null },
+  });
+  function setUp(entries: unknown[], viewer: unknown, ownerName: string | null) {
+    const list = {
+      entries: signal(entries),
+      fetchedAt: signal(1),
+      checkedAt: signal(1),
+      refreshing: signal(false),
+      statusEdits: signal(new Map()),
+      progressEdits: signal(new Map()),
+      shownProgress: () => 0,
+      unsavedMediaIds: signal(new Set()),
+      message: signal<string | null>(null),
+      now: signal(1),
+      ownerName: signal(ownerName),
+      refresh: async () => undefined,
+    };
+    const auth = { status: signal('signedIn'), viewer: signal(viewer), message: signal(null) };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.overrideProvider(ListService, { useValue: list });
+    TestBed.overrideProvider(AuthService, { useValue: auth });
+    return TestBed.createComponent(HomePage).componentInstance as unknown as {
+      signedInTitle(): string;
+      groups(): { title: string; cards: { title: string }[]; missing: string[] }[];
+    };
+  }
+
+  it('shows the name saved with the list while there is no network', () => {
+    expect(setUp([], null, 'me').signedInTitle()).toBe('Signed in as me');
+    expect(setUp([], { id: 7, name: 'online' }, 'me').signedInTitle()).toBe('Signed in as online');
+    expect(setUp([], null, null).signedInTitle()).toBe('Signed in to AniList');
+  });
+
+  it('uses romaji for a whole franchise when one piece has no English title', () => {
+    const page = setUp(
+      [
+        {
+          id: 1,
+          status: 'CURRENT',
+          media: media(1, 'Frieren', 'Sousou no Frieren', [link('SEQUEL', 2, null, 'Frieren 2')]),
+        },
+        {
+          id: 2,
+          status: 'CURRENT',
+          media: media(2, null, 'Frieren 2', [
+            link('PREQUEL', 1, 'Frieren', 'Sousou no Frieren'),
+            link('SEQUEL', 3, 'Frieren 3 EN', 'Frieren 3'),
+          ]),
+        },
+        { id: 4, status: 'CURRENT', media: media(4, 'Solo EN', 'Solo') },
+      ],
+      { id: 7, name: 'me' },
+      null,
+    );
+    const [solo, franchise] = page.groups(); // By title: "Solo EN" comes before "Sousou no Frieren".
+    expect(franchise.title).toBe('Sousou no Frieren');
+    expect(franchise.cards.map((card) => card.title)).toEqual(['Sousou no Frieren', 'Frieren 2']);
+    expect(franchise.missing).toEqual(['Frieren 3 (TV)']);
+    expect(solo.cards[0].title).toBe('Solo EN');
+  });
+
+  it('keeps English for a franchise whose pieces all have one', () => {
+    const page = setUp(
+      [
+        { id: 1, status: 'CURRENT', media: media(1, 'One EN', 'One', [link('SEQUEL', 2, 'Two EN', 'Two')]) },
+        { id: 2, status: 'CURRENT', media: media(2, 'Two EN', 'Two', [link('PREQUEL', 1, 'One EN', 'One')]) },
+      ],
+      { id: 7, name: 'me' },
+      null,
+    );
+    expect(page.groups()[0].cards.map((card) => card.title)).toEqual(['One EN', 'Two EN']);
+  });
+});
+
 describe('updatedLabel', () => {
   const noon = new Date(2026, 10, 25, 12).getTime();
   it('says today, yesterday or N days ago by the calendar', () => {

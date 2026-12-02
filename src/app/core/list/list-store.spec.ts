@@ -39,6 +39,15 @@ describe('ListStore', () => {
     expect(await store.read()).toEqual({ ...good, checkedAt: 1 });
   });
 
+  it('reads the saved user name, and leaves out one that is not text (G4)', async () => {
+    fs.readFile.mockResolvedValueOnce({ data: JSON.stringify({ ...good, userName: 'me' }) });
+    expect((await store.read())?.userName).toBe('me');
+    fs.readFile.mockResolvedValueOnce({ data: JSON.stringify({ ...good, userName: 42 }) });
+    const list = await store.read();
+    expect(list?.entries).toEqual([]);
+    expect(list?.userName).toBeUndefined();
+  });
+
   it('ignores a missing, damaged, older or incomplete file', async () => {
     fs.readFile.mockRejectedValueOnce(new Error('missing'));
     expect(await store.read()).toBeNull();

@@ -75,6 +75,8 @@ export class ListService {
     if (!cache || !cache.sessionId || cache.sessionId !== this.auth.sessionId()) return null;
     return !viewer || viewer.id === cache.userId ? cache.entries : null;
   });
+  /** The name saved with the list shown, for the title while the app has no network yet (G4 improvements, point 7). */
+  readonly ownerName = computed(() => (this.entries() ? (this.cache()?.userName ?? null) : null));
   /** When the list was last fetched in full (device time, ms), or null: the 30-day clock, not "updated …". */
   readonly fetchedAt = signal<number | null>(null);
   /** When the list was last fetched in full or checked for changes (device time, ms), or null. */
@@ -661,6 +663,7 @@ export class ListService {
         version: CACHE_VERSION,
         sessionId,
         userId,
+        userName: this.viewerName(userId),
         fetchedAt: now,
         checkedAt: now,
         watermark: highest(entries, 0),
@@ -702,7 +705,11 @@ export class ListService {
         const editedMediaIds = this.reconcileStatusEdits(changed);
         const watermark = highest(changed, cache.watermark);
         this.message.set(null);
-        await this.save({ ...cache, checkedAt: now, watermark, entries: [...byMedia.values()] }, editedMediaIds);
+        const userName = this.viewerName(userId) ?? cache.userName;
+        await this.save(
+          { ...cache, userName, checkedAt: now, watermark, entries: [...byMedia.values()] },
+          editedMediaIds,
+        );
         return;
       }
     } catch (error) {
@@ -715,6 +722,12 @@ export class ListService {
     }
     // More than 10 pages of changes: the whole list is cheaper.
     await this.fetchAndSave(userId, now, generation);
+  }
+
+  /** The signed-in user's name, if it belongs to this list's owner. */
+  private viewerName(userId: number): string | undefined {
+    const viewer = this.auth.viewer();
+    return viewer?.id === userId && viewer.name ? viewer.name : undefined;
   }
 
   /** A read confirms the server state. Keep newer taps and feedback for any titles the read did not cover. */

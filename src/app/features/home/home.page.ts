@@ -50,15 +50,18 @@ import { AnimeCardComponent } from './anime-card.component';
 export class HomePage {
   protected readonly auth = inject(AuthService);
   protected readonly signedInTitle = computed(() => {
-    const viewer = this.auth.viewer();
-    return viewer ? `Signed in as ${viewer.name}` : 'Signed in to AniList';
+    // Without a network the name comes from the list saved on this device (G4 improvements, point 7).
+    const name = this.auth.viewer()?.name ?? this.list.ownerName();
+    return name ? `Signed in as ${name}` : 'Signed in to AniList';
   });
   protected readonly signingIn = computed(() => this.auth.status() === 'signingIn');
   private readonly alerts = inject(AlertController);
   private askingSignOut = false;
 
   protected readonly list = inject(ListService);
-  protected readonly titleLabels = computed(() => pickerLabels(this.list.entries() ?? []));
+  protected readonly titleLabels = computed(() => pickerLabels(this.list.entries() ?? [], englishFirst));
+  /** The same labels in romaji, for a franchise that has a piece with no English title (G4 improvements, point 6). */
+  private readonly romajiLabels = computed(() => pickerLabels(this.list.entries() ?? [], romajiFirst));
   protected readonly editProblems = computed(() => {
     const problems = [];
     for (const [id, edit] of this.list.statusEdits()) {
@@ -98,7 +101,8 @@ export class HomePage {
    * never jumps while its episodes change. A franchise of one anime is a plain card, as before.
    */
   protected readonly groups = computed(() => {
-    const labels = this.titleLabels();
+    const englishLabels = this.titleLabels();
+    const romajiLabels = this.romajiLabels();
     const tab = this.tab();
     const groups = [];
     for (const { key, items } of this.franchises()) {
@@ -106,17 +110,21 @@ export class HomePage {
       if (!cards.length) continue;
       const many = items.length > 1;
       const head = items.find((item) => item.format === 'TV') ?? items[0];
+      // One language per franchise: if a piece has no English title, the whole group reads in romaji.
+      const name = many && items.some((item) => !item.title.english) ? romajiFirst : englishFirst;
+      const labels = name === romajiFirst ? romajiLabels : englishLabels;
       groups.push({
         key,
-        title: many ? itemName(head) : (labels.get(cards[0].mediaId) ?? ''),
+        title: many ? itemName(head, name) : (labels.get(cards[0].mediaId) ?? ''),
         many,
         cards: cards.map((item) => ({
           entry: item.entry as ListEntry,
+          title: labels.get(item.mediaId) ?? '',
           order: [many ? `#${item.position} of ${items.length}` : '', item.recap ? 'Recap' : '']
             .filter(Boolean)
             .join(' · '),
         })),
-        missing: items.filter((item) => !item.entry).map(missingLabel),
+        missing: items.filter((item) => !item.entry).map((item) => missingLabel(item, name)),
       });
     }
     return groups.sort((a, b) => a.title.localeCompare(b.title));
@@ -177,9 +185,13 @@ export class HomePage {
   }
 }
 
+type Title = FranchiseItem['title'];
+const englishFirst = (title: Title) => title.english || title.romaji;
+const romajiFirst = (title: Title) => title.romaji || title.english;
+
 /** Keep familiar names for unique titles. Use the year and format for namesakes, then the media ID if needed. */
-function pickerLabels(entries: ListEntry[]): Map<number, string> {
-  const names = entries.map(({ media }) => media.title.english || media.title.romaji || `Anime #${media.id}`);
+function pickerLabels(entries: ListEntry[], name: (title: Title) => string | null): Map<number, string> {
+  const names = entries.map(({ media }) => name(media.title) || `Anime #${media.id}`);
   const namesakes = duplicates(names);
   const qualified = entries.map(({ media }, i) => {
     const name = names[i];
@@ -203,15 +215,15 @@ function pickerLabels(entries: ListEntry[]): Map<number, string> {
   );
 }
 
-function itemName(item: FranchiseItem): string {
-  return item.title.english || item.title.romaji || `Anime #${item.mediaId}`;
+function itemName(item: FranchiseItem, name: (title: Title) => string | null): string {
+  return name(item.title) || `Anime #${item.mediaId}`;
 }
 
 /** "Season 2 (TV)", "Chronicle (Movie, recap)": a piece of the franchise the list does not have. */
-function missingLabel(item: FranchiseItem): string {
+function missingLabel(item: FranchiseItem, name: (title: Title) => string | null): string {
   const format = item.format === 'MOVIE' ? 'Movie' : item.format?.replaceAll('_', ' ');
   const details = [format, item.recap ? 'recap' : ''].filter(Boolean).join(', ');
-  return details ? `${itemName(item)} (${details})` : itemName(item);
+  return details ? `${itemName(item, name)} (${details})` : itemName(item, name);
 }
 
 function duplicates(labels: string[]): Set<string> {

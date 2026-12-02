@@ -124,6 +124,28 @@ describe('ListService', () => {
     expect(store.saved).toMatchObject({ version: CACHE_VERSION, userId: 7, fetchedAt: now, watermark: 90 });
   });
 
+  it('saves the user name with the list and shows it with the list offline (G4)', async () => {
+    auth.viewer.set(me);
+    const { fn } = listFetch(200);
+    list.useFetch(fn);
+    await list.sync(me.id, now);
+    expect(store.saved?.userName).toBe('me');
+    expect(list.ownerName()).toBe('me');
+    auth.viewer.set(null);
+    expect(list.ownerName()).toBe('me'); // Offline start: no name from AniList, the saved one shows.
+    auth.sessionId.set('other-session');
+    expect(list.ownerName()).toBeNull(); // Not this session's list: no name either.
+  });
+
+  it('adds the name to an older saved list at the next check for changes (G4)', async () => {
+    store.saved = saved(me.id, now - CHANGES_INTERVAL_MS);
+    auth.viewer.set(me);
+    const { fn } = listFetch(200);
+    list.useFetch(fn);
+    await list.sync(me.id, now);
+    expect(store.saved?.userName).toBe('me');
+  });
+
   it('shows a saved copy checked under 15 minutes ago without calling AniList', async () => {
     store.saved = saved(7, now - LIST_TTL_MS + 1, now - CHANGES_INTERVAL_MS + 1);
     const { fn, calls } = listFetch(200);

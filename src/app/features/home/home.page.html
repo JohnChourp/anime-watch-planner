@@ -55,7 +55,7 @@
             <li>
               <app-anime-card
                 [entry]="card.entry"
-                [title]="titleLabels().get(card.entry.media.id) ?? ''"
+                [title]="card.title"
                 [order]="card.order"
                 [open]="card.entry.id === selectedId()"
                 (toggled)="toggle(card.entry.id)"
