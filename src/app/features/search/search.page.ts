@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import {
   IonBackButton,
   IonButtons,
@@ -42,6 +42,12 @@ export class SearchPage {
   /** The list entry of each anime already in the list, by media id. */
   protected readonly listed = computed(() => new Map((this.list.entries() ?? []).map((e) => [e.media.id, e])));
   protected readonly canEdit = computed(() => !!this.auth.viewer() && this.list.entries() !== null);
+  private readonly searchbar = viewChild(IonSearchbar);
+
+  /** The page is for typing: focus the field so the keyboard opens at once (G4 improvements, point 1). */
+  ionViewDidEnter(): void {
+    void this.searchbar()?.setFocus();
+  }
 
   protected onSearch(value: string | null | undefined): void {
     this.text.set(value ?? '');

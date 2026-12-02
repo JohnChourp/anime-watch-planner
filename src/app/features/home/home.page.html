@@ -81,7 +81,7 @@
       {{ titleLabels().get(mediaId) ?? ('Anime #' + mediaId) }} — The offline copy on this device may be out of date.
     </p>
     } }
-    <ion-button class="action" fill="outline" (click)="auth.signOut()">Sign out</ion-button>
+    <ion-button class="action" fill="outline" (click)="signOut()">Sign out</ion-button>
   </section>
   } @else {
   <section class="state">

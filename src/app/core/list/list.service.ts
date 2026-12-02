@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { App } from '@capacitor/app';
 
 import { UnauthorizedError } from '../auth/anilist-viewer';
@@ -21,6 +21,8 @@ import { CACHE_VERSION, ListStore, type CachedList } from './list-store';
 export const LIST_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** A fresh list is checked for changes on start or resume, at most this often. */
 export const CHANGES_INTERVAL_MS = 15 * 60 * 1000;
+/** Back online, the user's name is asked for again after these waits while it is still missing (G4, point 3). */
+export const ONLINE_RETRY_MS = [3_000, 10_000, 30_000];
 
 /** An anime from the search on its way into the list, by media id. */
 export interface AddEdit {
@@ -106,13 +108,41 @@ export class ListService {
     });
     // An app kept in memory for weeks is resumed, not started: check the 30-day age again then.
     void App.addListener('resume', () => this.resume()).catch(() => undefined);
+    // Back online after an offline start: get the name again so +1 and the status buttons work (G4 improvements, point 3).
+    // Android says "online" as soon as Wi-Fi comes up, before AniList can be reached, so a name still missing is asked
+    // for again a few times, then left for the next resume or pull-to-refresh: never a retry loop.
+    if (typeof window !== 'undefined') {
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      const online = () => {
+        timers.splice(0).forEach(clearTimeout);
+        this.resume();
+        for (const delay of ONLINE_RETRY_MS) {
+          timers.push(
+            setTimeout(() => {
+              if (!this.auth.viewer()) this.resume();
+            }, delay),
+          );
+        }
+      };
+      window.addEventListener('online', online);
+      inject(DestroyRef).onDestroy(() => {
+        window.removeEventListener('online', online);
+        timers.splice(0).forEach(clearTimeout);
+      });
+    }
   }
 
-  /** Back from the background: refresh the clock, then check the list (30 days old, or 15 minutes since a check). */
+  /**
+   * Back from the background or back online: refresh the clock, then check the list (30 days old, or 15 minutes
+   * since a check). Without the user's name (an offline start), ask AniList for it again: once it comes back, the
+   * status effect syncs the list and the buttons work, with no pull-to-refresh needed.
+   */
   resume(now = Date.now()): void {
     this.now.set(now);
     if (this.auth.status() === 'signedIn' && this.auth.accessToken(now)) {
-      void this.sync(this.auth.viewer()?.id ?? null, now);
+      const viewer = this.auth.viewer();
+      void this.sync(viewer?.id ?? null, now);
+      if (!viewer) void this.auth.loadViewer();
     }
   }
 

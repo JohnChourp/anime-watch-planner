@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { AlertController } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth/auth.service';
 import { ListService } from '../../core/list/list.service';
@@ -48,6 +49,41 @@ describe('HomePage list summary', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('.summary')?.textContent).toContain(
       '3 anime · updated today',
     );
+  });
+});
+
+describe('HomePage sign out (G4)', () => {
+  function setUp(role: string) {
+    const auth = {
+      status: signal('signedIn'),
+      viewer: signal({ id: 7, name: 'me' }),
+      message: signal(null),
+      signOut: vi.fn(async () => undefined),
+    };
+    const alert = { present: vi.fn(async () => undefined), onDidDismiss: vi.fn(async () => ({ role })) };
+    const alerts = { create: vi.fn(async () => alert) };
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.overrideProvider(AuthService, { useValue: auth });
+    TestBed.overrideProvider(AlertController, { useValue: alerts });
+    const fixture = TestBed.createComponent(HomePage);
+    const signOut = () => (fixture.componentInstance as unknown as { signOut(): Promise<void> }).signOut();
+    return { auth, alerts, signOut };
+  }
+
+  it('asks first, and signs out only on "Sign out"', async () => {
+    const { auth, alerts, signOut } = setUp('confirm');
+    await signOut();
+    expect(alerts.create).toHaveBeenCalledWith(
+      expect.objectContaining({ header: 'Sign out?', backdropDismiss: false }),
+    );
+    expect(auth.signOut).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the user signed in on "Cancel", and asks once for two quick taps', async () => {
+    const { auth, alerts, signOut } = setUp('cancel');
+    await Promise.all([signOut(), signOut()]);
+    expect(alerts.create).toHaveBeenCalledOnce();
+    expect(auth.signOut).not.toHaveBeenCalled();
   });
 });
 

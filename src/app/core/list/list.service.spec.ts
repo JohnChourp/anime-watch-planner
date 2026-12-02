@@ -8,7 +8,7 @@ import type { AuthStatus } from '../auth/auth.service';
 import { AuthService } from '../auth/auth.service';
 
 import { CACHE_VERSION, ListStore, type CachedList } from './list-store';
-import { CHANGES_INTERVAL_MS, LIST_TTL_MS, ListService } from './list.service';
+import { CHANGES_INTERVAL_MS, LIST_TTL_MS, ListService, ONLINE_RETRY_MS } from './list.service';
 
 class FakeAuth {
   sessionId = signal('test-session');
@@ -306,6 +306,46 @@ describe('ListService', () => {
     list.resume(now + LIST_TTL_MS);
     await vi.waitFor(() => expect(calls).toEqual(['full']));
     expect(list.now()).toBe(now + LIST_TTL_MS);
+  });
+
+  it('asks for the name again on resume or when back online after an offline start, then syncs (G4)', async () => {
+    const now = Date.now(); // The status effect syncs with the real clock.
+    store.saved = saved(7, now);
+    auth.status.set('signedIn');
+    const loadViewer = vi.spyOn(auth, 'loadViewer');
+    const { fn } = listFetch(200);
+    list.useFetch(fn);
+    TestBed.tick();
+    await vi.waitFor(() => expect(list.entries()?.length).toBe(2));
+    expect(loadViewer).not.toHaveBeenCalled();
+
+    auth.viewerOnReload = me;
+    window.dispatchEvent(new Event('online'));
+    expect(loadViewer).toHaveBeenCalledOnce();
+    expect(auth.viewer()).toEqual(me);
+
+    list.resume(now);
+    expect(loadViewer).toHaveBeenCalledOnce(); // The name is known now: no second call.
+  });
+
+  it('back online before AniList can be reached, asks for the name again a few times, then stops (G4)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      auth.status.set('signedIn');
+      const loadViewer = vi.spyOn(auth, 'loadViewer');
+      window.dispatchEvent(new Event('online'));
+      expect(loadViewer).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(ONLINE_RETRY_MS[0]);
+      expect(loadViewer).toHaveBeenCalledTimes(2);
+      auth.viewerOnReload = me;
+      await vi.advanceTimersByTimeAsync(ONLINE_RETRY_MS[1] - ONLINE_RETRY_MS[0]);
+      expect(loadViewer).toHaveBeenCalledTimes(3);
+      expect(auth.viewer()).toEqual(me);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(loadViewer).toHaveBeenCalledTimes(3); // The name came back: no more calls.
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a pull-to-refresh before the first load is not undone by the next sync', async () => {

@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 
 import { fetchViewer, UnauthorizedError, type Viewer } from './anilist-viewer';
 import { ANILIST } from './anilist.config';
@@ -9,6 +9,8 @@ export type AuthStatus = 'loading' | 'signedOut' | 'signingIn' | 'signedIn';
 
 /** A redirect is accepted only within this time after the user tapped "Sign in". */
 const SIGN_IN_WINDOW_MS = 15 * 60 * 1000;
+/** Shown when "Sign in" is tapped without a network; cleared when the network comes back. */
+export const OFFLINE_MESSAGE = 'You are offline. Check your connection and try again.';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -17,12 +19,25 @@ export class AuthService {
   private readonly token = signal<StoredToken | null>(null);
   private deletingToken: Promise<void> | null = null;
   private started = false;
+  /** The name request in flight, shared by callers with the same token (back online, resume and retries at once). */
+  private viewerLoad: { token: StoredToken; done: Promise<void> } | null = null;
 
   readonly status = signal<AuthStatus>('loading');
   readonly viewer = signal<Viewer | null>(null);
   readonly sessionId = computed(() => this.token()?.sessionId);
   /** A short, plain message for the sign-in screen (expired session, failed sign-in, …). */
   readonly message = signal<string | null>(null);
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      // The offline message is out of date once the network is back (G4 improvements, point 4).
+      const online = () => {
+        if (this.message() === OFFLINE_MESSAGE) this.message.set(null);
+      };
+      window.addEventListener('online', online);
+      inject(DestroyRef).onDestroy(() => window.removeEventListener('online', online));
+    }
+  }
 
   /** For tests only. */
   useFetch(fn: typeof fetch): void {
@@ -84,6 +99,11 @@ export class AuthService {
   async signIn(now = Date.now()): Promise<void> {
     if (!ANILIST.clientId) {
       this.message.set('Sign-in is not set up yet: the AniList client id is missing.');
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      // Without a network the AniList page shows the browser's own error page (G4 improvements, point 4).
+      this.message.set(OFFLINE_MESSAGE);
       return;
     }
     this.message.set(null);
@@ -165,11 +185,21 @@ export class AuthService {
   }
 
   /** Asks AniList who is signed in; the list refresh calls it again when the first try was offline. */
-  async loadViewer(): Promise<void> {
+  loadViewer(): Promise<void> {
     const token = this.token();
     if (!token) {
-      return;
+      return Promise.resolve();
     }
+    if (this.viewerLoad?.token === token) return this.viewerLoad.done;
+    const load = { token, done: this.fetchViewerFor(token) };
+    this.viewerLoad = load;
+    void load.done.finally(() => {
+      if (this.viewerLoad === load) this.viewerLoad = null;
+    });
+    return load.done;
+  }
+
+  private async fetchViewerFor(token: StoredToken): Promise<void> {
     try {
       const viewer = await fetchViewer(token.accessToken, this.fetchFn);
       if (this.token() === token) this.viewer.set(viewer);

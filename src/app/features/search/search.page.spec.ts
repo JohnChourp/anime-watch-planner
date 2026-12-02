@@ -54,6 +54,15 @@ describe('SearchPage', () => {
     expect(page.querySelector('.hint')?.textContent).toContain('at least 3 letters');
   });
 
+  it('focuses the search field when the page opens, so the keyboard shows', async () => {
+    const { fixture, page } = render(false);
+    const bar = page.querySelector('ion-searchbar') as HTMLElement & { setFocus(): Promise<void> };
+    const setFocus = vi.fn(async () => undefined);
+    bar.setFocus = setFocus;
+    (fixture.componentInstance as unknown as { ionViewDidEnter(): void }).ionViewDidEnter();
+    expect(setFocus).toHaveBeenCalledOnce();
+  });
+
   it('opens a result and adds it with the tapped status', async () => {
     const { fixture, page, added } = render(false);
     (fixture.componentInstance as unknown as { onSearch(v: string): void }).onSearch('frieren');
