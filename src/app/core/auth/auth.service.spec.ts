@@ -188,6 +188,18 @@ describe('AuthService', () => {
     return platform.pending?.state as string;
   };
 
+  it('does not open the AniList page without a network, and says so (G4)', async () => {
+    platform.saved = null;
+    await auth.start(now);
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await auth.signIn(now);
+    onLine.mockRestore();
+    expect(platform.opened).toEqual([]);
+    expect(platform.pending).toBeNull();
+    expect(auth.status()).toBe('signedOut');
+    expect(auth.message()).toBe('You are offline. Check your connection and try again.');
+  });
+
   it('saves the token from the redirect and closes the sign-in page', async () => {
     const state = await startSignIn();
     await auth.handleRedirect(`com.john.animewatchplanner://auth#access_token=new&expires_in=60&state=${state}`, now);

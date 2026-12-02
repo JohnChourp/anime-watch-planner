@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
+  AlertController,
   IonButton,
   IonButtons,
   IonContent,
@@ -53,6 +54,8 @@ export class HomePage {
     return viewer ? `Signed in as ${viewer.name}` : 'Signed in to AniList';
   });
   protected readonly signingIn = computed(() => this.auth.status() === 'signingIn');
+  private readonly alerts = inject(AlertController);
+  private askingSignOut = false;
 
   protected readonly list = inject(ListService);
   protected readonly titleLabels = computed(() => pickerLabels(this.list.entries() ?? []));
@@ -138,6 +141,31 @@ export class HomePage {
 
   protected toggle(id: number): void {
     this.selectedId.update((open) => (open === id ? null : id));
+  }
+
+  /**
+   * Sign out deletes the list saved on this device, so ask first (G4 improvements, point 5). The question closes only
+   * with one of its buttons, like the last-episode question; a second quick tap opens no second question.
+   */
+  protected async signOut(): Promise<void> {
+    if (this.askingSignOut) return;
+    this.askingSignOut = true;
+    try {
+      const alert = await this.alerts.create({
+        header: 'Sign out?',
+        message: 'Your list stays on AniList. The copy saved on this device is deleted.',
+        backdropDismiss: false,
+        buttons: [
+          { text: 'Cancel', role: 'cancel' },
+          { text: 'Sign out', role: 'confirm' },
+        ],
+      });
+      await alert.present();
+      const { role } = await alert.onDidDismiss();
+      if (role === 'confirm') await this.auth.signOut();
+    } finally {
+      this.askingSignOut = false;
+    }
   }
 
   protected async refresh(event: RefresherCustomEvent): Promise<void> {

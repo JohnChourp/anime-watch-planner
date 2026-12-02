@@ -124,6 +124,7 @@ fieldset {
   vertical-align: middle;
 }
 
+// No space is kept for a message that is not there (G4 improvements, point 2); the line appears with its text.
 .feedback {
-  min-height: 2.8em;
+  margin: 0;
 }

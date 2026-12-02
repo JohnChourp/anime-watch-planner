@@ -86,6 +86,11 @@ export class AuthService {
       this.message.set('Sign-in is not set up yet: the AniList client id is missing.');
       return;
     }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      // Without a network the AniList page shows the browser's own error page (G4 improvements, point 4).
+      this.message.set('You are offline. Check your connection and try again.');
+      return;
+    }
     this.message.set(null);
     this.status.set('signingIn');
     try {
