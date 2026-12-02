@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { AuthPlatform } from './auth-platform';
 import type { PendingSignIn, StoredToken } from './auth-redirect';
-import { AuthService } from './auth.service';
+import { AuthService, OFFLINE_MESSAGE } from './auth.service';
 
 class FakePlatform {
   saved: StoredToken | null = null;
@@ -198,6 +198,42 @@ describe('AuthService', () => {
     expect(platform.pending).toBeNull();
     expect(auth.status()).toBe('signedOut');
     expect(auth.message()).toBe('You are offline. Check your connection and try again.');
+  });
+
+  it('clears the offline message when the network comes back (G4)', async () => {
+    await auth.start(now);
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await auth.signIn(now);
+    onLine.mockRestore();
+    expect(auth.message()).toBe(OFFLINE_MESSAGE);
+    window.dispatchEvent(new Event('online'));
+    expect(auth.message()).toBeNull();
+  });
+
+  it('keeps other messages when the network comes back', async () => {
+    auth.message.set('Please sign in again.');
+    window.dispatchEvent(new Event('online'));
+    expect(auth.message()).toBe('Please sign in again.');
+  });
+
+  it('sends one name request for calls that overlap, and a new one after it ends (G4)', async () => {
+    platform.saved = { accessToken: 't', expiresAt: now + 1000 };
+    await auth.start(now);
+    let release!: () => void;
+    const fetchFn = vi.fn(async () => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return new Response(JSON.stringify({ data: { Viewer: { id: 7, name: 'Tester' } } }), { status: 200 });
+    });
+    auth.useFetch(fetchFn as unknown as typeof fetch);
+    const first = auth.loadViewer();
+    const second = auth.loadViewer();
+    await vi.waitFor(() => expect(fetchFn).toHaveBeenCalledOnce());
+    release();
+    await Promise.all([first, second]);
+    const third = auth.loadViewer();
+    await vi.waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(2));
+    release();
+    await third;
   });
 
   it('saves the token from the redirect and closes the sign-in page', async () => {
