@@ -29,6 +29,8 @@ export class AnimeCardComponent {
   protected readonly list = inject(ListService);
   protected readonly auth = inject(AuthService);
   private readonly alerts = inject(AlertController);
+  /** True while the last-episode question is open or its write is on its way (task 4.5). */
+  private asking = false;
   protected readonly statuses = STATUS_CHOICES;
   protected readonly progress = computed(() => this.list.shownProgress(this.entry()));
   protected readonly progressLabel = computed(() => `${this.progress()} / ${this.entry().media.episodes ?? '?'}`);
@@ -53,6 +55,17 @@ export class AnimeCardComponent {
       await this.list.changeProgress(entry.id, progress);
       return;
     }
+    // A second quick tap must not open a second question while the first one is on its way.
+    if (this.asking) return;
+    this.asking = true;
+    try {
+      await this.askLastEpisode(entry, progress);
+    } finally {
+      this.asking = false;
+    }
+  }
+
+  private async askLastEpisode(entry: ListEntry, progress: number): Promise<void> {
     const alert = await this.alerts.create({
       header: 'Mark as Completed?',
       message: `That is the last episode of ${this.title()}.`,

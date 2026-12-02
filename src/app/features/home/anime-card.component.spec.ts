@@ -79,6 +79,13 @@ describe('AnimeCardComponent +1 on the last episode', () => {
     expect(list.changeStatus).not.toHaveBeenCalled();
   });
 
+  it('asks once for two quick taps on the last episode', async () => {
+    const { card, list, alerts } = setUp('CURRENT');
+    await Promise.all([card['plusOne'](), card['plusOne']()]);
+    expect(alerts.create).toHaveBeenCalledTimes(1);
+    expect(list.changeProgress).toHaveBeenCalledExactlyOnceWith(1, 12, 'COMPLETED');
+  });
+
   it('"Not now" puts the status back once when AniList still answers Completed', async () => {
     const { card, list } = setUp('PLANNING', { role: 'cancel', answered: 'COMPLETED' });
     await card['plusOne']();
