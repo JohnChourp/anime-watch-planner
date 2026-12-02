@@ -274,9 +274,9 @@ export class ListService {
    * Sets the watched episodes of one title (task 4.2): +1 on a card, -1 inside it. Quick taps coalesce into one
    * write of the last value, through the same serial queue and gate as the status changes. Never below 0 or past
    * the known episode count. Resolves true once AniList holds this value, false when it was not saved or a newer
-   * tap took over.
+   * tap took over. With `status`, the same write also sends the status (task 4.5, the last episode).
    */
-  async changeProgress(id: number, progress: number): Promise<boolean> {
+  async changeProgress(id: number, progress: number, status?: ListStatus): Promise<boolean> {
     const userId = this.auth.viewer()?.id;
     const token = this.auth.accessToken();
     const entry = this.cache()?.entries.find((item) => item.id === id);
@@ -286,7 +286,8 @@ export class ListService {
     const episodes = entry.media.episodes;
     if (!Number.isInteger(progress) || progress < 0 || (episodes != null && progress > episodes)) return false;
     const mediaId = entry.media.id;
-    if (progress === entry.progress && !this.unconfirmedProgress.has(mediaId) && !this.queuedReads) {
+    const unchanged = (item: ListEntry) => item.progress === progress && (!status || item.status === status);
+    if (unchanged(entry) && !this.unconfirmedProgress.has(mediaId) && !this.queuedReads) {
       this.setProgressEdit(id, null);
       return true;
     }
@@ -318,7 +319,7 @@ export class ListService {
         });
         return;
       }
-      if (existing.progress === progress && !this.unconfirmedProgress.has(mediaId)) {
+      if (unchanged(existing) && !this.unconfirmedProgress.has(mediaId)) {
         this.setProgressEdit(id, null);
         saved = true;
         return;
@@ -339,14 +340,21 @@ export class ListService {
         return this.fetchFn(url, init);
       };
       try {
-        const confirmed = await saveProgress(token, id, progress, send, {
-          onWait: (seconds) => {
-            if (current() && sameSession()) {
-              edit = { mediaId, pending: progress, message: `AniList is busy. Waiting ${seconds} s…` };
-              this.setProgressEdit(id, edit);
-            }
+        const confirmed = await saveProgress(
+          token,
+          id,
+          progress,
+          send,
+          {
+            onWait: (seconds) => {
+              if (current() && sameSession()) {
+                edit = { mediaId, pending: progress, message: `AniList is busy. Waiting ${seconds} s…` };
+                this.setProgressEdit(id, edit);
+              }
+            },
           },
-        });
+          status,
+        );
         if (!sameSession()) return;
         if (confirmed.media.id !== existing.media.id) throw new Error('AniList returned a different title.');
         this.unconfirmedProgress.delete(mediaId);

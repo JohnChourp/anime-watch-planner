@@ -524,7 +524,9 @@ test('keeps a title-specific storage warning until the offline list is actually 
   expect(writes).toEqual([11, 11, 22]);
 });
 
-test('shows the list by status and adds an episode with one tap, asking on the last one (4.2)', async ({ page }) => {
+test('shows the list by status and adds an episode with one tap, asking before the last one (4.2, 4.5)', async ({
+  page,
+}) => {
   const rows = [
     { ...entry(11, 'Bravo', 'CURRENT'), progress: 10 },
     { ...entry(22, 'Alpha', 'CURRENT'), progress: 3 },
@@ -571,8 +573,8 @@ test('shows the list by status and adds an episode with one tap, asking on the l
   await expect
     .poll(() => writes.slice(1))
     .toEqual([
-      { id: 11, progress: 12 },
-      { id: 11, status: 'COMPLETED' },
+      { id: 11, progress: 11 },
+      { id: 11, progress: 12, status: 'COMPLETED' },
     ]);
   await expect(page.locator('ion-segment-button').first()).toHaveText('Watching 1');
   await expect(plus('Bravo')).toHaveCount(0);
@@ -584,7 +586,7 @@ test('shows the list by status and adds an episode with one tap, asking on the l
   await expect(page.locator('.card-main .title')).toHaveText(['Charlie']);
 });
 
-test('a failed last episode stays on its card and never asks to mark the title Completed (4.2)', async ({ page }) => {
+test('a failed last episode stays on its card and puts no status back (4.2, 4.5)', async ({ page }) => {
   const row = { ...entry(44, 'Delta', 'CURRENT'), progress: 11 };
   row.media = { ...row.media, episodes: 12 } as typeof row.media;
   const writes: Record<string, unknown>[] = [];
@@ -601,11 +603,46 @@ test('a failed last episode stays on its card and never asks to mark the title C
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Watched one more episode of Delta' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Not now' }).click();
   const card = page.locator('.card', { hasText: 'Delta' });
   await expect(card.getByRole('alert')).toHaveText(/Could not save the episode count/);
   await expect(card.locator('.progress')).toHaveText('11 / 12');
-  await expect(page.getByRole('alertdialog')).toHaveCount(0);
-  expect(writes).toEqual([{ id: 44, progress: 12 }]);
+  expect(writes).toEqual([{ id: 44, progress: 12, status: 'CURRENT' }]);
+});
+
+test('"Not now" on the last episode keeps the status even when AniList marks it Completed (4.5)', async ({ page }) => {
+  const row = { ...entry(55, 'Echo', 'PLANNING'), progress: 11 };
+  row.media = { ...row.media, episodes: 12 } as typeof row.media;
+  const writes: Record<string, unknown>[] = [];
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    const { query, variables } = route.request().postDataJSON();
+    if (query.includes('Viewer')) return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
+    if (query.includes('MediaListCollection')) {
+      return route.fulfill({
+        json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries: [row] }] } } },
+      });
+    }
+    writes.push(variables);
+    // Like AniList: the last episode marks the title Completed whatever status was sent.
+    if (variables.progress !== undefined) Object.assign(row, { progress: variables.progress, status: 'COMPLETED' });
+    else Object.assign(row, { status: variables.status });
+    return route.fulfill({ json: { data: { SaveMediaListEntry: row } } });
+  });
+  await page.goto('/');
+  await page.locator('ion-segment-button', { hasText: 'Planning' }).click();
+  await page.getByRole('button', { name: 'Watched one more episode of Echo' }).click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('Mark as Completed?');
+  expect(writes).toEqual([]);
+  await ask.getByRole('button', { name: 'Not now' }).click();
+  await expect
+    .poll(() => writes)
+    .toEqual([
+      { id: 55, progress: 12, status: 'PLANNING' },
+      { id: 55, status: 'PLANNING' },
+    ]);
+  await expect(page.locator('ion-segment-button', { hasText: 'Planning' })).toHaveText('Planning 1');
+  await expect(page.locator('.card-main .progress')).toHaveText('12 / 12');
 });
 
 test('groups each franchise in watch order and names the pieces missing from the list (4.3)', async ({ page }) => {
