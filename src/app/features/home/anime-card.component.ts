@@ -39,28 +39,24 @@ export class AnimeCardComponent {
   }
 
   /**
-   * +1 episode. Once AniList confirms the last one, ask before marking the title Completed (decision Γ1); "Not now"
-   * keeps its status. A rewatch is not asked: finishing it also needs the rewatch count, which this screen does not
-   * change yet.
+   * +1 episode. On the last one, ask before anything is sent (decision Γ1, fixed in task 4.5): AniList marks a title
+   * Completed by itself when its progress reaches the last episode, so asking after the write came too late.
+   * "Completed" sends the episode and Completed in one write; "Not now" sends the episode with the status it had,
+   * and puts that status back once if AniList still answers Completed. A rewatch is not asked: finishing it also
+   * needs the rewatch count, which this screen does not change yet.
    */
   protected async plusOne(): Promise<void> {
     const entry = this.entry();
     const progress = this.progress() + 1;
     if (!this.canStep(progress)) return;
-    const saved = await this.list.changeProgress(entry.id, progress);
-    const latest = this.list.entries()?.find((item) => item.id === entry.id);
-    if (
-      !saved ||
-      !latest ||
-      latest.progress !== latest.media.episodes ||
-      latest.status === 'COMPLETED' ||
-      latest.status === 'REPEATING'
-    ) {
+    if (progress !== entry.media.episodes || entry.status === 'COMPLETED' || entry.status === 'REPEATING') {
+      await this.list.changeProgress(entry.id, progress);
       return;
     }
     const alert = await this.alerts.create({
       header: 'Mark as Completed?',
-      message: `You watched the last episode of ${this.title()}.`,
+      message: `That is the last episode of ${this.title()}.`,
+      backdropDismiss: false,
       buttons: [
         { text: 'Not now', role: 'cancel' },
         { text: 'Completed', role: 'confirm' },
@@ -68,6 +64,10 @@ export class AnimeCardComponent {
     });
     await alert.present();
     const { role } = await alert.onDidDismiss();
-    if (role === 'confirm') await this.list.changeStatus(latest.id, 'COMPLETED');
+    const kept = this.entry().status;
+    const status = role === 'confirm' ? 'COMPLETED' : kept;
+    const saved = await this.list.changeProgress(entry.id, progress, status);
+    const latest = this.list.entries()?.find((item) => item.id === entry.id);
+    if (saved && latest && latest.status !== status) await this.list.changeStatus(latest.id, status);
   }
 }

@@ -1109,6 +1109,18 @@ describe('ListService', () => {
       expect(store.needsRefresh).toBe(false);
     });
 
+    it('sends the status in the same write when asked (4.5), and keeps the status AniList answers', async () => {
+      const bodies: { query: string; variables: Record<string, unknown> }[] = [];
+      list.useFetch(async (_, init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return progressReply(init, { status: 'COMPLETED' });
+      });
+      expect(await list.changeProgress(1, 3, 'PLANNING')).toBe(true);
+      expect(bodies.map((body) => body.variables)).toEqual([{ id: 1, progress: 3, status: 'PLANNING' }]);
+      expect(bodies[0].query).toContain('status: $status');
+      expect(store.saved?.entries[0]).toMatchObject({ progress: 3, status: 'COMPLETED' });
+    });
+
     it('sends nothing for +1 then -1, below 0 or past the last episode', async () => {
       const send = vi.fn(listFetch(500).fn);
       list.useFetch(send);

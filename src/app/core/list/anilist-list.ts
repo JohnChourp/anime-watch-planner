@@ -204,21 +204,30 @@ export async function saveStatus(
   return entry;
 }
 
-/** Sets the watched episodes of an existing list entry (task 4.2). AniList answers with the whole confirmed entry. */
+/**
+ * Sets the watched episodes of an existing list entry (task 4.2). AniList answers with the whole confirmed entry.
+ * With `status`, the same write also sends the status (task 4.5): on the last episode AniList may mark the title
+ * Completed by itself, so the caller reads the status AniList returns.
+ */
 export async function saveProgress(
   accessToken: string,
   id: number,
   progress: number,
   fetchFn: typeof fetch,
   options: GateOptions,
+  status?: ListStatus,
 ): Promise<ListEntry> {
-  const mutation = `mutation ($id: Int!, $progress: Int!) {
+  const mutation = status
+    ? `mutation ($id: Int!, $progress: Int!, $status: MediaListStatus!) {
+    SaveMediaListEntry(id: $id, progress: $progress, status: $status) { ${ENTRY_FIELDS} }
+  }`
+    : `mutation ($id: Int!, $progress: Int!) {
     SaveMediaListEntry(id: $id, progress: $progress) { ${ENTRY_FIELDS} }
   }`;
   const data = await post<{ SaveMediaListEntry?: RawEntry | null }>(
     accessToken,
     mutation,
-    { id, progress },
+    status ? { id, progress, status } : { id, progress },
     fetchFn,
     options,
   );
