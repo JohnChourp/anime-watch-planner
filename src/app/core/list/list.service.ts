@@ -591,6 +591,12 @@ export class ListService {
         cache = null;
         await this.store.delete();
       }
+      // Keep the name the list shows offline up to date, at once (G4 improvements, point 7).
+      const userName = this.viewerName(viewerId);
+      if (cache && userName && cache.userName !== userName) {
+        cache = { ...cache, userName };
+        await this.save(cache, []);
+      }
       const age = cache ? now - cache.fetchedAt : Infinity;
       if (age >= LIST_TTL_MS || age < 0) {
         await this.fetchAndSave(viewerId, now, generation);

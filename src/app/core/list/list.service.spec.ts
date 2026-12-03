@@ -137,6 +137,16 @@ describe('ListService', () => {
     expect(list.ownerName()).toBeNull(); // Not this session's list: no name either.
   });
 
+  it('adds the name to an older saved list as soon as it is known, with no call to AniList (G4)', async () => {
+    store.saved = saved(me.id, now);
+    auth.viewer.set(me);
+    const { fn, calls } = listFetch(200);
+    list.useFetch(fn);
+    await list.sync(me.id, now);
+    expect(store.saved?.userName).toBe('me');
+    expect(calls).toEqual([]);
+  });
+
   it('adds the name to an older saved list at the next check for changes (G4)', async () => {
     store.saved = saved(me.id, now - CHANGES_INTERVAL_MS);
     auth.viewer.set(me);
@@ -579,7 +589,7 @@ describe('ListService', () => {
 
   describe('changing the status of an existing entry', () => {
     beforeEach(async () => {
-      store.saved = saved(me.id, Date.now());
+      store.saved = { ...saved(me.id, Date.now()), userName: me.name }; // Up to date: setup writes nothing.
       auth.viewer.set(me);
       auth.status.set('signedIn');
       TestBed.tick();
