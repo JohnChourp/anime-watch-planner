@@ -124,6 +124,85 @@ describe('ListService', () => {
     expect(store.saved).toMatchObject({ version: CACHE_VERSION, userId: 7, fetchedAt: now, watermark: 90 });
   });
 
+  it('saves the user name with the list and shows it with the list offline (G4)', async () => {
+    auth.viewer.set(me);
+    const { fn } = listFetch(200);
+    list.useFetch(fn);
+    await list.sync(me.id, now);
+    expect(store.saved?.userName).toBe('me');
+    expect(list.ownerName()).toBe('me');
+    auth.viewer.set(null);
+    expect(list.ownerName()).toBe('me'); // Offline start: no name from AniList, the saved one shows.
+    auth.sessionId.set('other-session');
+    expect(list.ownerName()).toBeNull(); // Not this session's list: no name either.
+  });
+
+  it('adds the name to an older saved list as soon as it is known, with no call to AniList (G4)', async () => {
+    store.saved = saved(me.id, now);
+    auth.viewer.set(me);
+    const { fn, calls } = listFetch(200);
+    list.useFetch(fn);
+    await list.sync(me.id, now);
+    expect(store.saved?.userName).toBe('me');
+    expect(calls).toEqual([]);
+  });
+
+  it('does not save the name after a sign-out that came while the list was being saved (G4 review)', async () => {
+    store.saved = { ...saved(me.id, now), sessionId: 'earlier-session' };
+    auth.viewer.set(me);
+    let release!: () => void;
+    const write = store.write.bind(store);
+    store.write = async (list, keepMarker) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      await write(list, keepMarker);
+    };
+    const sync = list.sync(me.id, now);
+    await vi.waitFor(() => expect(release).toBeDefined());
+    const signedOut = list.clear();
+    release();
+    store.write = write;
+    await Promise.all([sync, signedOut]);
+    expect(store.writes).toBe(1); // The session-id save only: no name save after the sign-out.
+    expect(store.saved).toBeNull();
+    expect(list.entries()).toBeNull();
+  });
+
+  it('builds the name save on the list as it is now, and keeps the name on a full refresh (G4 review)', async () => {
+    store.saved = { ...saved(me.id, now), sessionId: 'earlier-session' };
+    auth.viewer.set(me);
+    let release!: () => void;
+    const write = store.write.bind(store);
+    store.write = async (list, keepMarker) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      await write(list, keepMarker);
+    };
+    const sync = list.sync(me.id, now);
+    await vi.waitFor(() => expect(release).toBeDefined());
+    store.write = write;
+    const edited = { ...list['cache']()!, watermark: 77 }; // An edit saved while the first write waits.
+    list['cache'].set(edited);
+    release();
+    await sync;
+    expect(store.saved?.watermark).toBe(77);
+    expect(store.saved?.userName).toBe('me');
+
+    auth.viewer.set(null);
+    const { fn } = listFetch(200);
+    list.useFetch(fn);
+    await list['fetchAndSave'](me.id, now + 1, list['generation']);
+    expect(store.saved?.fetchedAt).toBe(now + 1);
+    expect(store.saved?.userName).toBe('me');
+  });
+
+  it('adds the name to an older saved list at the next check for changes (G4)', async () => {
+    store.saved = saved(me.id, now - CHANGES_INTERVAL_MS);
+    auth.viewer.set(me);
+    const { fn } = listFetch(200);
+    list.useFetch(fn);
+    await list.sync(me.id, now);
+    expect(store.saved?.userName).toBe('me');
+  });
+
   it('shows a saved copy checked under 15 minutes ago without calling AniList', async () => {
     store.saved = saved(7, now - LIST_TTL_MS + 1, now - CHANGES_INTERVAL_MS + 1);
     const { fn, calls } = listFetch(200);
@@ -557,7 +636,7 @@ describe('ListService', () => {
 
   describe('changing the status of an existing entry', () => {
     beforeEach(async () => {
-      store.saved = saved(me.id, Date.now());
+      store.saved = { ...saved(me.id, Date.now()), userName: me.name }; // Up to date: setup writes nothing.
       auth.viewer.set(me);
       auth.status.set('signedIn');
       TestBed.tick();
