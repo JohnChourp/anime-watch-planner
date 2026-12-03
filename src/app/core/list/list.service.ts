@@ -591,10 +591,13 @@ export class ListService {
         cache = null;
         await this.store.delete();
       }
-      // Keep the name the list shows offline up to date, at once (G4 improvements, point 7).
+      // Keep the name the list shows offline up to date, at once (G4 improvements, point 7). The saves above wait,
+      // so check again that nobody signed out, and build on the list as it is now, with any edit saved meanwhile.
+      if (generation !== this.generation || sessionId !== this.auth.sessionId()) return;
       const userName = this.viewerName(viewerId);
-      if (cache && userName && cache.userName !== userName) {
-        cache = { ...cache, userName };
+      const current = this.cache();
+      if (cache && current?.userId === viewerId && userName && current.userName !== userName) {
+        cache = { ...current, userName };
         await this.save(cache, []);
       }
       const age = cache ? now - cache.fetchedAt : Infinity;
@@ -669,7 +672,7 @@ export class ListService {
         version: CACHE_VERSION,
         sessionId,
         userId,
-        userName: this.viewerName(userId),
+        userName: this.viewerName(userId) ?? this.savedName(userId),
         fetchedAt: now,
         checkedAt: now,
         watermark: highest(entries, 0),
@@ -711,7 +714,7 @@ export class ListService {
         const editedMediaIds = this.reconcileStatusEdits(changed);
         const watermark = highest(changed, cache.watermark);
         this.message.set(null);
-        const userName = this.viewerName(userId) ?? cache.userName;
+        const userName = this.viewerName(userId) ?? this.savedName(userId);
         await this.save(
           { ...cache, userName, checkedAt: now, watermark, entries: [...byMedia.values()] },
           editedMediaIds,
@@ -734,6 +737,12 @@ export class ListService {
   private viewerName(userId: number): string | undefined {
     const viewer = this.auth.viewer();
     return viewer?.id === userId && viewer.name ? viewer.name : undefined;
+  }
+
+  /** The name saved with this owner's list, kept when AniList has not given it again. */
+  private savedName(userId: number): string | undefined {
+    const cache = this.cache();
+    return cache?.userId === userId ? cache.userName : undefined;
   }
 
   /** A read confirms the server state. Keep newer taps and feedback for any titles the read did not cover. */
