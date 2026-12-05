@@ -11,8 +11,8 @@
   <section class="rules">
     @if (rules.readFailed()) {
     <p class="hint" role="alert">
-      Your rules could not be read on this device, so the defaults are used now. The app tries again each time you open
-      this page.
+      Your rules could not be read on this device, so the defaults are used now and cannot be changed. The app tries
+      again each time you open this page.
     </p>
     } @if (message(); as message) {
     <p class="hint" role="alert">{{ message }}</p>
@@ -24,7 +24,11 @@
     <ion-list lines="full" aria-label="Your list">
       <ion-list-header><h2>Your list</h2></ion-list-header>
       <ion-item>
-        <ion-toggle [checked]="s.backlogIsPlanning" (ionChange)="setSwitch('backlogIsPlanning', $event.detail.checked)">
+        <ion-toggle
+          [disabled]="rules.readFailed()"
+          [checked]="s.backlogIsPlanning"
+          (ionChange)="setSwitch('backlogIsPlanning', $event.detail.checked, $event.target)"
+        >
           <ion-label class="ion-text-wrap">
             Watching at episode 0 is a backlog
             <ion-note
@@ -39,7 +43,11 @@
     <ion-list lines="full" aria-label="Franchises">
       <ion-list-header><h2>Franchises</h2></ion-list-header>
       <ion-item>
-        <ion-toggle [checked]="s.wholeFranchise" (ionChange)="setSwitch('wholeFranchise', $event.detail.checked)">
+        <ion-toggle
+          [disabled]="rules.readFailed()"
+          [checked]="s.wholeFranchise"
+          (ionChange)="setSwitch('wholeFranchise', $event.detail.checked, $event.target)"
+        >
           <ion-label class="ion-text-wrap">
             Watch a franchise whole, in order
             <ion-note
@@ -51,8 +59,9 @@
       <ion-item>
         <ion-select
           interface="popover"
+          [disabled]="rules.readFailed()"
           [value]="s.sequelGapMonths"
-          (ionChange)="setNumber('sequelGapMonths', $event.detail.value)"
+          (ionChange)="setNumber('sequelGapMonths', $event.detail.value, $event.target)"
         >
           <ion-label slot="label" class="ion-text-wrap">
             Wait before the next season
@@ -73,8 +82,9 @@
       <ion-item>
         <ion-select
           interface="popover"
+          [disabled]="rules.readFailed()"
           [value]="s.lowScoreThreshold"
-          (ionChange)="setNumber('lowScoreThreshold', $event.detail.value)"
+          (ionChange)="setNumber('lowScoreThreshold', $event.detail.value, $event.target)"
         >
           <ion-label slot="label" class="ion-text-wrap">
             Low score: at or below
@@ -88,8 +98,9 @@
       <ion-item>
         <ion-select
           interface="popover"
+          [disabled]="rules.readFailed()"
           [value]="s.moodMonths"
-          (ionChange)="setNumber('moodMonths', $event.detail.value)"
+          (ionChange)="setNumber('moodMonths', $event.detail.value, $event.target)"
         >
           <ion-label slot="label" class="ion-text-wrap">
             Your current mood: the last
@@ -112,8 +123,9 @@
       <ion-item>
         <ion-segment
           aria-label="AniList users' average score"
+          [disabled]="rules.readFailed()"
           [value]="s.averageScoreWeight"
-          (ionChange)="setWeight($event.detail.value)"
+          (ionChange)="setWeight($event.detail.value, $event.target)"
         >
           @for (weight of weightChoices; track weight) {
           <ion-segment-button [value]="weight"><ion-label>{{ weightLabels[weight] }}</ion-label></ion-segment-button>
@@ -125,7 +137,11 @@
     <ion-list lines="full" aria-label="What to show">
       <ion-list-header><h2>What to show</h2></ion-list-header>
       <ion-item>
-        <ion-toggle [checked]="s.skipRecaps" (ionChange)="setSwitch('skipRecaps', $event.detail.checked)">
+        <ion-toggle
+          [disabled]="rules.readFailed()"
+          [checked]="s.skipRecaps"
+          (ionChange)="setSwitch('skipRecaps', $event.detail.checked, $event.target)"
+        >
           <ion-label class="ion-text-wrap">
             Leave out recaps and filler
             <ion-note
@@ -136,7 +152,11 @@
         </ion-toggle>
       </ion-item>
       <ion-item>
-        <ion-toggle [checked]="s.waitForReleasing" (ionChange)="setSwitch('waitForReleasing', $event.detail.checked)">
+        <ion-toggle
+          [disabled]="rules.readFailed()"
+          [checked]="s.waitForReleasing"
+          (ionChange)="setSwitch('waitForReleasing', $event.detail.checked, $event.target)"
+        >
           <ion-label class="ion-text-wrap">
             Wait for a season that is still airing
             <ion-note>Unless you watch it week by week. Default: {{ onOff(defaults.waitForReleasing) }}.</ion-note>
@@ -148,6 +168,8 @@
     <ion-button expand="block" fill="outline" [disabled]="!rules.custom()" (click)="resetAll()">
       Back to defaults
     </ion-button>
+    } @else {
+    <p class="hint">Reading your rules…</p>
     }
   </section>
 </ion-content>

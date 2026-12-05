@@ -31,6 +31,13 @@ import {
 } from '../../core/next/rule-settings.service';
 
 type Switch = 'backlogIsPlanning' | 'wholeFranchise' | 'skipRecaps' | 'waitForReleasing';
+type NumberKey = 'sequelGapMonths' | 'lowScoreThreshold' | 'moodMonths';
+
+const NUMBER_CHOICES: Record<NumberKey, readonly number[]> = {
+  sequelGapMonths: SEQUEL_GAP_CHOICES,
+  lowScoreThreshold: LOW_SCORE_CHOICES,
+  moodMonths: MOOD_MONTH_CHOICES,
+};
 
 /**
  * The Rules page (task 5.6): the configurable rules of RECOMMENDATION-RULES.md, in plain words, each with the
@@ -96,17 +103,21 @@ export class SettingsPage {
     return value ? 'on' : 'off';
   }
 
-  protected setSwitch(key: Switch, value: boolean): Promise<void> {
-    return this.save({ [key]: value });
+  protected setSwitch(key: Switch, value: boolean, control?: EventTarget | null): Promise<void> {
+    return this.save({ [key]: value }, control, key);
   }
 
-  protected setNumber(key: 'sequelGapMonths' | 'lowScoreThreshold' | 'moodMonths', value: unknown): Promise<void> {
-    return this.save({ [key]: Number(value) });
+  protected setNumber(key: NumberKey, value: unknown, control?: EventTarget | null): Promise<void> {
+    const number = NUMBER_CHOICES[key].find((choice) => choice === Number(value));
+    // A value the page does not offer is never saved (review of #20); the control shows the saved one again.
+    if (number === undefined) return Promise.resolve(this.showSaved(control, key));
+    return this.save({ [key]: number }, control, key);
   }
 
-  protected setWeight(value: unknown): Promise<void> {
+  protected setWeight(value: unknown, control?: EventTarget | null): Promise<void> {
     const weight = AVERAGE_WEIGHT_CHOICES.find((choice) => choice === value);
-    return weight ? this.save({ averageScoreWeight: weight }) : Promise.resolve();
+    if (!weight) return Promise.resolve(this.showSaved(control, 'averageScoreWeight'));
+    return this.save({ averageScoreWeight: weight }, control, 'averageScoreWeight');
   }
 
   protected async resetAll(): Promise<void> {
@@ -124,16 +135,29 @@ export class SettingsPage {
     await this.persist(() => this.rules.reset());
   }
 
-  private save(change: Partial<RuleSettings>): Promise<void> {
-    return this.persist(() => this.rules.update(change));
+  private async save(change: Partial<RuleSettings>, control?: EventTarget | null, key?: keyof RuleSettings) {
+    const saved = await this.persist(() => this.rules.update(change));
+    // A change that was not saved does not stay on the screen (review of #20).
+    if (!saved && key) this.showSaved(control, key);
   }
 
-  private async persist(job: () => Promise<void>): Promise<void> {
+  /** Puts the saved value back on a toggle, select or segment the user changed. */
+  private showSaved(control: EventTarget | null | undefined, key: keyof RuleSettings): void {
+    const element = control as { checked?: boolean; value?: unknown } | null | undefined;
+    if (!element) return;
+    const value = (this.rules.settings() ?? DEFAULT_RULE_SETTINGS)[key];
+    if (typeof value === 'boolean') element.checked = value;
+    else element.value = value;
+  }
+
+  private async persist(job: () => Promise<void>): Promise<boolean> {
     this.message.set(null);
     try {
       await job();
+      return true;
     } catch {
       this.message.set('Could not save on this device. Try again.');
+      return false;
     }
   }
 }

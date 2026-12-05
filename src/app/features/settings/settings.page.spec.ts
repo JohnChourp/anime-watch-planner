@@ -12,9 +12,9 @@ import { SettingsPage } from './settings.page';
 interface PageParts {
   message(): string | null;
   gapLabel(months: number): string;
-  setSwitch(key: string, value: boolean): Promise<void>;
-  setNumber(key: string, value: unknown): Promise<void>;
-  setWeight(value: unknown): Promise<void>;
+  setSwitch(key: string, value: boolean, control?: EventTarget | null): Promise<void>;
+  setNumber(key: string, value: unknown, control?: EventTarget | null): Promise<void>;
+  setWeight(value: unknown, control?: EventTarget | null): Promise<void>;
   resetAll(): Promise<void>;
 }
 
@@ -108,6 +108,49 @@ describe('SettingsPage', () => {
     rules.update.mockRejectedValueOnce(new Error('Disk full'));
     await parts.setSwitch('wholeFranchise', false);
     expect(parts.message()).toBe('Could not save on this device. Try again.');
+  });
+
+  it('puts the saved value back on a control whose change was not saved (review of #20)', async () => {
+    const { rules, parts } = render();
+    rules.update.mockRejectedValue(new Error('Disk full'));
+    const toggle = { checked: false } as unknown as EventTarget;
+    await parts.setSwitch('wholeFranchise', false, toggle);
+    expect(toggle).toEqual({ checked: true });
+    const select = { value: 6 } as unknown as EventTarget;
+    await parts.setNumber('sequelGapMonths', 6, select);
+    expect(select).toEqual({ value: 24 });
+    const segment = { value: 'off' } as unknown as EventTarget;
+    await parts.setWeight('off', segment);
+    expect(segment).toEqual({ value: 'low' });
+    expect(rules.settings()).toEqual(DEFAULT_RULE_SETTINGS);
+  });
+
+  it('never saves a number the page does not offer (review of #20)', async () => {
+    const { rules, parts } = render();
+    const select = { value: undefined } as unknown as EventTarget;
+    await parts.setNumber('sequelGapMonths', undefined, select);
+    await parts.setNumber('lowScoreThreshold', 10);
+    await parts.setNumber('moodMonths', '');
+    expect(rules.update).not.toHaveBeenCalled();
+    expect(select).toEqual({ value: 24 });
+  });
+
+  it('locks the rules while the saved file cannot be read (review of #20)', () => {
+    const { page, rules } = render();
+    rules.readFailed.set(true);
+    fixture.detectChanges();
+    expect(page.textContent).toContain('cannot be changed');
+    const controls = [...page.querySelectorAll('ion-toggle, ion-select, ion-segment')];
+    expect(controls.length).toBe(8);
+    expect(controls.every((control) => (control as unknown as { disabled: boolean }).disabled)).toBe(true);
+  });
+
+  it('says it is reading the rules until they are read (review of #20)', () => {
+    const { page, rules } = render();
+    rules.settings.set(null);
+    fixture.detectChanges();
+    expect(page.textContent).toContain('Reading your rules');
+    expect(page.querySelector('ion-toggle')).toBeNull();
   });
 
   it('asks to load the list first, since the rules are saved with the account', () => {
