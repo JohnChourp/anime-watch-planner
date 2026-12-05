@@ -10,6 +10,10 @@ export const routes: Routes = [
     loadComponent: () => import('./features/search/search.page').then((m) => m.SearchPage),
   },
   {
+    path: 'next',
+    loadComponent: () => import('./features/next/next.page').then((m) => m.NextPage),
+  },
+  {
     path: '',
     redirectTo: 'home',
     pathMatch: 'full',

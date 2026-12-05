@@ -246,7 +246,19 @@ function piece(item: FranchiseItem, episodesOf: Map<number, number | null>, rewa
   };
 }
 
-/** Episodes of the plan; a started piece counts only what is left of it. Minutes from each piece's duration. */
+/**
+ * How many plan pieces count and show: everything up to the last piece in the list. Missing pieces between list
+ * pieces are gaps to watch; missing pieces after the last one (ONE PIECE has dozens of movies) are only counted.
+ */
+export function listedPlanLength(plan: readonly PlanPiece[]): number {
+  for (let i = plan.length - 1; i >= 0; i--) if (!plan[i].missing) return i + 1;
+  return 0;
+}
+
+/**
+ * Episodes of the plan up to its last listed piece; a started piece counts only what is left of it. Minutes from
+ * each piece's duration.
+ */
 function totals(
   plan: PlanPiece[],
   entries: readonly ListEntry[],
@@ -256,7 +268,7 @@ function totals(
   let minutes = 0;
   let minutesKnown = true;
   let episodesKnown = true;
-  for (const part of plan) {
+  for (const part of plan.slice(0, listedPlanLength(plan))) {
     if (part.episodes === null) {
       episodesKnown = false;
       minutesKnown = false;
