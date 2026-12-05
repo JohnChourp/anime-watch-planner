@@ -1,0 +1,238 @@
+import { recommend } from './recommend';
+import { DEFAULT_RULE_SETTINGS, RULESET_VERSION, type RuleSettings } from './rule-settings';
+import { rel, testEntry, type TestEntry } from './test-entries';
+
+const now = new Date(Date.UTC(2026, 11, 5));
+const run = (entries: ReturnType<typeof testEntry>[], settings: Partial<RuleSettings> = {}, deferrals = []) =>
+  recommend(entries, now, { ...DEFAULT_RULE_SETTINGS, ...settings }, deferrals);
+const ids = (items: { entry: { media: { id: number } } }[]) => items.map((item) => item.entry.media.id);
+
+/** A franchise of three seasons: 1 → 2 → 3. */
+type Season = Omit<TestEntry, 'id'>;
+const seasons = (s1: Season, s2: Season, s3?: Season) => [
+  testEntry({ ...s1, id: 1, relations: [rel(2, 'SEQUEL')] }),
+  testEntry({ ...s2, id: 2, relations: [rel(1, 'PREQUEL'), ...(s3 ? [rel(3, 'SEQUEL', 2021)] : [])] }),
+  ...(s3 ? [testEntry({ ...s3, id: 3, year: 2021, relations: [rel(2, 'PREQUEL')] })] : []),
+];
+
+describe('recommend', () => {
+  it('carries the version of the rule set', () => {
+    expect(run([]).rulesetVersion).toBe(RULESET_VERSION);
+  });
+
+  it('IN-1: only Watching, Planning and Paused are candidates', () => {
+    const result = run([
+      testEntry({ id: 1, status: 'PLANNING' }),
+      testEntry({ id: 2, status: 'CURRENT', progress: 2 }),
+      testEntry({ id: 3, status: 'PAUSED', progress: 1 }),
+      testEntry({ id: 4, status: 'COMPLETED', score: 9 }),
+      testEntry({ id: 5, status: 'DROPPED' }),
+      testEntry({ id: 6, status: 'REPEATING' }),
+    ]);
+    expect(ids(result.ranked).sort()).toEqual([1, 2, 3]);
+  });
+
+  it('AV-1: not released yet goes only to Coming', () => {
+    const result = run([testEntry({ id: 1, mediaStatus: 'NOT_YET_RELEASED' })]);
+    expect(result.ranked).toEqual([]);
+    expect(result.coming.map((c) => [c.entry.media.id, c.rule])).toEqual([[1, 'AV-1']]);
+  });
+
+  it('AV-2 with IN-3: still airing waits, unless watched weekly; Watching at 0 episodes is a backlog', () => {
+    const entries = [
+      testEntry({ id: 1, status: 'PLANNING', mediaStatus: 'RELEASING' }),
+      testEntry({ id: 2, status: 'CURRENT', progress: 0, mediaStatus: 'RELEASING' }),
+      testEntry({ id: 3, status: 'CURRENT', progress: 4, mediaStatus: 'RELEASING' }),
+    ];
+    const result = run(entries);
+    expect(ids(result.ranked)).toEqual([3]);
+    expect(result.coming.map((c) => [c.entry.media.id, c.rule])).toEqual([
+      [1, 'AV-2'],
+      [2, 'AV-2'],
+    ]);
+    expect(ids(run(entries, { backlogIsPlanning: false }).ranked).sort()).toEqual([2, 3]);
+    expect(ids(run(entries, { waitForReleasing: false }).ranked).sort()).toEqual([1, 2, 3]);
+  });
+
+  it('CT-1: a recap (AniList SUMMARY) is never suggested and is listed for cleanup', () => {
+    const entries = [
+      testEntry({ id: 1, status: 'PLANNING', relations: [rel(2, 'SUMMARY')] }),
+      testEntry({ id: 2, status: 'PLANNING', format: 'MOVIE' }),
+    ];
+    const result = run(entries);
+    expect(ids(result.ranked)).toEqual([1]);
+    expect(result.skippedRecaps.map((e) => e.media.id)).toEqual([2]);
+    expect(result.ranked[0].plan.map((p) => p.mediaId)).toEqual([1]);
+    expect(run(entries, { skipRecaps: false }).skippedRecaps).toEqual([]);
+  });
+
+  it('FR-5 and FR-1: a new franchise is one suggestion with every season, without a time limit', () => {
+    const result = run(seasons({ status: 'PLANNING' }, { status: 'PLANNING' }, { status: 'PLANNING' }));
+    expect(result.ranked).toHaveLength(1);
+    const [pick] = result.ranked;
+    expect(pick.kind).toBe('new');
+    expect(pick.entry.media.id).toBe(1);
+    expect(pick.plan.map((p) => p.mediaId)).toEqual([1, 2, 3]);
+    expect(pick.episodes).toBe(36);
+    expect(pick.minutes).toBe(36 * 24);
+    expect(ids(run(seasons({}, {}, {}), { wholeFranchise: false }).ranked).sort()).toEqual([1, 2, 3]);
+  });
+
+  it('FR-3 and FR-4: a sequel waits 2 years after the last finished season, with the day it unlocks', () => {
+    const result = run(seasons({ status: 'COMPLETED', score: 9, completed: [2025, 6, 10] }, { status: 'PLANNING' }));
+    expect(result.ranked).toEqual([]);
+    expect(result.waiting).toHaveLength(1);
+    const [waiting] = result.waiting;
+    expect(waiting.rule).toBe('FR-3');
+    expect(waiting.entry.media.id).toBe(2);
+    expect(waiting.lastCompletedAt).toEqual(new Date(Date.UTC(2025, 5, 10)));
+    expect(waiting.unlocksAt).toEqual(new Date(Date.UTC(2027, 5, 10)));
+  });
+
+  it('FR-3: after 2 years the sequel comes as a rewatch from the start plus the new season', () => {
+    const result = run(
+      seasons(
+        { status: 'COMPLETED', score: 9, completed: [2024, 1, 10], episodes: 24 },
+        { status: 'PLANNING', episodes: 12 },
+      ),
+    );
+    const [pick] = result.ranked;
+    expect(pick.kind).toBe('rewatch');
+    expect(pick.plan.map((p) => [p.mediaId, p.rewatch])).toEqual([
+      [1, true],
+      [2, false],
+    ]);
+    expect(pick.episodes).toBe(36);
+    expect(pick.franchiseScore).toBe(9);
+  });
+
+  it('FR-3 holds back only what the user has not started, and can be turned off', () => {
+    const started = seasons(
+      { status: 'COMPLETED', score: 9, completed: [2026, 10, 1] },
+      { status: 'CURRENT', progress: 5 },
+    );
+    const [pick] = run(started).ranked;
+    expect(pick.kind).toBe('continue');
+    expect(pick.episodes).toBe(7); // 12 − 5 watched
+    const off = run(seasons({ status: 'COMPLETED', score: 9, completed: [2026, 10, 1] }, { status: 'PLANNING' }), {
+      sequelGapMonths: 0,
+    });
+    expect(off.ranked.map((s) => [s.entry.media.id, s.kind])).toEqual([[2, 'continue']]);
+  });
+
+  it('FR-3 never unlocks too soon: an unknown day counts as the last day of the month', () => {
+    const result = run(seasons({ status: 'COMPLETED', score: 9, completed: [2024, 12] }, { status: 'PLANNING' }));
+    expect(result.waiting[0].unlocksAt).toEqual(new Date(Date.UTC(2026, 11, 31)));
+  });
+
+  it('DF-1: a deferral overrides the 2-year rule both ways (JUJUTSU KAISEN, not before 2027-11-01)', () => {
+    const jjk = seasons({ status: 'COMPLETED', score: 10, completed: [2021, 3, 27] }, { status: 'PLANNING' });
+    const notBefore = new Date(Date.UTC(2027, 10, 1));
+    const held = recommend(jjk, now, DEFAULT_RULE_SETTINGS, [{ mediaId: 2, notBefore }]);
+    expect(held.ranked).toEqual([]);
+    expect(held.waiting.map((w) => [w.rule, w.unlocksAt])).toEqual([['DF-1', notBefore]]);
+
+    const recent = seasons({ status: 'COMPLETED', score: 10, completed: [2026, 9, 1] }, { status: 'PLANNING' });
+    const open = recommend(recent, now, DEFAULT_RULE_SETTINGS, [
+      { mediaId: 1, notBefore: new Date(Date.UTC(2026, 0, 1)) },
+    ]);
+    expect(open.ranked.map((s) => s.kind)).toEqual(['rewatch']);
+  });
+
+  it('FR-6: a piece missing from the list is flagged in the plan', () => {
+    const entries = [
+      testEntry({ id: 1, status: 'PLANNING', relations: [rel(2, 'SEQUEL', 2021, { episodes: 13 })] }),
+      testEntry({ id: 3, status: 'PLANNING', year: 2022, relations: [rel(2, 'PREQUEL', 2021, { episodes: 13 })] }),
+    ];
+    const [pick] = run(entries).ranked;
+    expect(pick.plan.map((p) => [p.mediaId, p.missing])).toEqual([
+      [1, false],
+      [2, true],
+      [3, false],
+    ]);
+    expect(pick.episodes).toBe(37);
+  });
+
+  it('ranks by taste: liked genres first', () => {
+    const result = run([
+      testEntry({ id: 10, status: 'COMPLETED', score: 10, genres: ['Action'] }),
+      testEntry({ id: 11, status: 'COMPLETED', score: 10, genres: ['Action'] }),
+      testEntry({ id: 12, status: 'COMPLETED', score: 5, genres: ['Romance'] }),
+      testEntry({ id: 1, genres: ['Romance'] }),
+      testEntry({ id: 2, genres: ['Action'] }),
+    ]);
+    expect(ids(result.ranked)).toEqual([2, 1]);
+    expect(result.ranked[0].matches[0].name).toBe('Action');
+  });
+
+  it('TA-4: AniList average counts a little, and not at all when off', () => {
+    const entries = [
+      testEntry({ id: 10, status: 'COMPLETED', score: 8 }),
+      testEntry({ id: 1, averageScore: 60 }),
+      testEntry({ id: 2, averageScore: 90 }),
+    ];
+    const low = run(entries);
+    expect(ids(low.ranked)).toEqual([2, 1]);
+    expect(low.ranked[0].value).toBeCloseTo(0.1 * (9 - 8));
+    expect(run(entries, { averageScoreWeight: 'off' }).ranked.map((s) => s.value)).toEqual([0, 0]);
+  });
+
+  it('FR-2: a franchise scored 7 never ranks above one scored 10, even with a better taste fit', () => {
+    const entries = [
+      testEntry({ id: 50, status: 'COMPLETED', score: 10, genres: ['Action'] }),
+      testEntry({ id: 51, status: 'COMPLETED', score: 10, genres: ['Action'] }),
+      // Franchise A, scored 7, Action sequel.
+      testEntry({ id: 1, status: 'COMPLETED', score: 7, completed: [2020, 1, 1], relations: [rel(2, 'SEQUEL')] }),
+      testEntry({ id: 2, genres: ['Action'], relations: [rel(1, 'PREQUEL')] }),
+      // Franchise B, scored 10, sequel of no known genre.
+      testEntry({ id: 3, status: 'COMPLETED', score: 10, completed: [2020, 1, 1], relations: [rel(4, 'SEQUEL')] }),
+      testEntry({ id: 4, relations: [rel(3, 'PREQUEL')] }),
+    ];
+    const result = run(entries);
+    expect(ids(result.ranked)).toEqual([4, 2]);
+    expect(result.ranked.map((s) => s.franchiseScore)).toEqual([10, 7]);
+  });
+
+  it('FR-3 with no finish date on AniList counts from the last change of the entry, so it never unlocks at once', () => {
+    const lastChange = Date.UTC(2026, 10, 20) / 1000;
+    const result = run(seasons({ status: 'COMPLETED', score: 9, updatedAt: lastChange }, { status: 'PLANNING' }));
+    expect(result.ranked).toEqual([]);
+    expect(result.waiting.map((w) => [w.rule, w.unlocksAt, w.lastCompletedEstimated])).toEqual([
+      ['FR-3', new Date(Date.UTC(2028, 10, 20)), true],
+    ]);
+  });
+
+  it('FR-1: a season in progress is the start, even after a forgotten Planning season', () => {
+    const result = run(
+      seasons(
+        { status: 'COMPLETED', score: 9, completed: [2026, 6, 1] },
+        { status: 'PLANNING' },
+        { status: 'CURRENT', progress: 5, mediaStatus: 'RELEASING' },
+      ),
+    );
+    expect(result.waiting).toEqual([]);
+    expect(result.ranked.map((s) => [s.entry.media.id, s.kind, s.episodes])).toEqual([[3, 'continue', 7]]);
+  });
+
+  it('a piece the user is rewatching now counts only its episodes left', () => {
+    const [pick] = run(
+      seasons({ status: 'REPEATING', progress: 4, score: 9, completed: [2023, 1, 1] }, { status: 'PLANNING' }),
+    ).ranked;
+    expect(pick.kind).toBe('rewatch');
+    expect(pick.plan.map((p) => [p.mediaId, p.rewatch])).toEqual([
+      [1, true],
+      [2, false],
+    ]);
+    expect(pick.episodes).toBe(8 + 12);
+  });
+
+  it('DF-1: with two deferrals on one franchise, the later date holds', () => {
+    const franchise = seasons({ status: 'COMPLETED', score: 10, completed: [2021, 3, 27] }, { status: 'PLANNING' });
+    const later = new Date(Date.UTC(2027, 10, 1));
+    const result = recommend(franchise, now, DEFAULT_RULE_SETTINGS, [
+      { mediaId: 1, notBefore: new Date(Date.UTC(2026, 0, 1)) },
+      { mediaId: 2, notBefore: later },
+    ]);
+    expect(result.waiting.map((w) => [w.rule, w.unlocksAt])).toEqual([['DF-1', later]]);
+  });
+});

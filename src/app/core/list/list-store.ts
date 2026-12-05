@@ -3,8 +3,11 @@ import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 
 import { LIST_STATUSES, type ListEntry } from './anilist-list';
 
-/** Bump when the saved shape changes: an old file is then ignored and the list is fetched again. 2: relations (4.3). */
-export const CACHE_VERSION = 2;
+/**
+ * Bump when the saved shape changes: an old file is then ignored and the list is fetched again.
+ * 2: relations (4.3). 3: genres, tags, averageScore and duration for the suggestion rules (Phase 5).
+ */
+export const CACHE_VERSION = 3;
 
 export interface CachedList {
   version: number;
@@ -150,6 +153,20 @@ function validEntry(entry: ListEntry | null): boolean {
     (title.english === null || typeof title.english === 'string') &&
     (title.romaji === null || typeof title.romaji === 'string') &&
     (media.format == null || typeof media.format === 'string') &&
-    (media.seasonYear == null || Number.isSafeInteger(media.seasonYear))
+    (media.seasonYear == null || Number.isSafeInteger(media.seasonYear)) &&
+    validRuleFields(media)
+  );
+}
+
+/** The fields of the suggestion rules (Phase 5): optional, but a damaged value would break the suggestions. */
+function validRuleFields(media: ListEntry['media']): boolean {
+  const { genres, tags, averageScore, duration } = media;
+  return (
+    (genres === undefined || (Array.isArray(genres) && genres.every((genre) => typeof genre === 'string'))) &&
+    (tags === undefined ||
+      (Array.isArray(tags) &&
+        tags.every((tag) => !!tag && typeof tag.name === 'string' && Number.isFinite(tag.rank)))) &&
+    (averageScore == null || Number.isFinite(averageScore)) &&
+    (duration == null || Number.isFinite(duration))
   );
 }
