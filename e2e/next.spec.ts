@@ -89,7 +89,7 @@ test('opens "What next" from the list and shows the pick, its reasons and the Wa
   const waiting = page.getByRole('list', { name: 'Waiting' });
   await expect(waiting).toContainText('Season Two');
   await expect(waiting).toContainText(`Opens 1 Jan ${thisYear + 2} · 2-year rule`);
-  await expect(page.getByText('Rules version 3')).toBeVisible();
+  await expect(page.getByText('Rules version 4')).toBeVisible();
 });
 
 test('defers the pick until a day, keeps it after a reload, and removes it again (5.7)', async ({ page }) => {

@@ -7,6 +7,14 @@ import type { ListDate, ListEntry, Relation } from './anilist-list';
 const SAME_FRANCHISE = new Set(['PREQUEL', 'SEQUEL', 'PARENT', 'SIDE_STORY', 'SUMMARY', 'COMPILATION', 'CONTAINS']);
 /** Related anime that cannot be watched yet are not shown as missing. */
 const NOT_WATCHABLE = new Set(['NOT_YET_RELEASED', 'CANCELLED']);
+/** TV seasons are the story itself: they get no content role (task 5.9, decision Α). */
+const SEASON_FORMATS = new Set(['TV', 'TV_SHORT']);
+
+/**
+ * What a piece is to its franchise (task 5.9). From AniList: recap (a summary or compilation), main (in the
+ * prequel/sequel chain), side (a side story), uncertain (none of these). Filler only ever comes from the user's mark.
+ */
+export type ContentRole = 'main' | 'side' | 'recap' | 'filler' | 'uncertain';
 
 /** One piece of a franchise, in watch order: an entry of the list, or a related anime the list does not have. */
 export interface FranchiseItem {
@@ -15,8 +23,12 @@ export interface FranchiseItem {
   entry: ListEntry | null;
   title: { romaji: string | null; english: string | null };
   format: string | null;
-  /** AniList calls it a summary of another piece (decision Γ1: only what AniList says). */
+  /** AniList calls it a summary or a compilation of another piece (decision Γ1, task 5.9: only what AniList says). */
   recap: boolean;
+  /** AniList's role for a movie, OVA, special or other non-season piece; null for a TV season or unknown format. */
+  role: ContentRole | null;
+  /** The engine set `role` from the user's mark (task 5.9); never set here. */
+  marked?: boolean;
   /** 1-based place in the watch order. */
   position: number;
 }
@@ -73,6 +85,8 @@ export function groupFranchises(entries: readonly ListEntry[]): Franchise[] {
     });
   }
   const recaps = new Set<number>();
+  const mains = new Set<number>();
+  const sides = new Set<number>();
   const after = new Map<number, Set<number>>();
   const order = (first: number, second: number) => {
     if (first === second) return;
@@ -92,10 +106,16 @@ export function groupFranchises(entries: readonly ListEntry[]): Franchise[] {
         startDate: other.startDate,
       });
       parent.set(find(entry.media.id), find(other.id));
-      // A sequel, a side story or a recap comes after what it follows; a prequel or a parent story before.
-      if (['SEQUEL', 'SIDE_STORY', 'SUMMARY'].includes(relation.type)) order(entry.media.id, other.id);
-      if (['PREQUEL', 'PARENT'].includes(relation.type)) order(other.id, entry.media.id);
-      if (relation.type === 'SUMMARY') recaps.add(other.id);
+      // A sequel, a side story or a recap comes after what it follows; a prequel, a parent story or what a
+      // compilation contains comes before it.
+      if (['SEQUEL', 'SIDE_STORY', 'SUMMARY', 'COMPILATION'].includes(relation.type)) order(entry.media.id, other.id);
+      if (['PREQUEL', 'PARENT', 'CONTAINS'].includes(relation.type)) order(other.id, entry.media.id);
+      // The type says what the related anime is to this one (task 5.9, decision Α).
+      if (['SUMMARY', 'COMPILATION'].includes(relation.type)) recaps.add(other.id);
+      if (relation.type === 'CONTAINS') recaps.add(entry.media.id);
+      if (['PREQUEL', 'SEQUEL'].includes(relation.type)) mains.add(other.id).add(entry.media.id);
+      if (relation.type === 'SIDE_STORY') sides.add(other.id);
+      if (relation.type === 'PARENT') sides.add(entry.media.id);
     }
   }
 
@@ -118,11 +138,20 @@ export function groupFranchises(entries: readonly ListEntry[]): Franchise[] {
         title: node.title,
         format: node.format,
         recap: recaps.has(node.mediaId),
+        role: roleOf(node, recaps, mains, sides),
         position: i + 1,
       })),
     });
   }
   return franchises;
+}
+
+/** A recap is a recap whatever its format; otherwise seasons get no role, and the chain beats a side story. */
+function roleOf(node: Node, recaps: Set<number>, mains: Set<number>, sides: Set<number>): ContentRole | null {
+  if (recaps.has(node.mediaId)) return 'recap';
+  if (!node.format || SEASON_FORMATS.has(node.format)) return null;
+  if (mains.has(node.mediaId)) return 'main';
+  return sides.has(node.mediaId) ? 'side' : 'uncertain';
 }
 
 /**

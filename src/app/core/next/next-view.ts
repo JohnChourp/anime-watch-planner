@@ -3,6 +3,7 @@ import type { ListEntry } from '../list/anilist-list';
 import {
   listedPlanLength,
   type ComingItem,
+  type LeftOutItem,
   type PlanPiece,
   type Recommendations,
   type Suggestion,
@@ -43,8 +44,9 @@ export interface NextView {
   coming: ComingItem[];
   /** Watched week by week while it airs (AV-2); never the main pick. */
   airing: ListEntry[];
-  /** Cleanup (OUT-5, decided 2026-12-05): only recaps for now. A suggestion; AniList changes only on a tap. */
-  cleanup: ListEntry[];
+  /** Cleanup (OUT-5, decided 2026-12-05): recaps and filler, each with why. A suggestion; AniList changes only on
+   * a tap. */
+  cleanup: LeftOutItem[];
   rulesetVersion: number;
 }
 
@@ -77,7 +79,7 @@ export function buildNextView(result: Recommendations): NextView {
     waiting: result.waiting,
     coming: result.coming,
     airing: result.airing,
-    cleanup: result.skippedRecaps,
+    cleanup: result.leftOut,
     rulesetVersion: result.rulesetVersion,
   };
 }

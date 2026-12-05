@@ -2,7 +2,7 @@
  * The version of the suggestion rules (decided at G5, 2026-12-05): raise it with every change to a rule or a weight,
  * so a suggestion can be compared with the ones the earlier version gave.
  */
-export const RULESET_VERSION = 3;
+export const RULESET_VERSION = 4;
 
 /** How much AniList users' average counts next to the user's own taste (TA-4). */
 export type AverageScoreWeight = 'off' | 'low' | 'medium';
@@ -27,7 +27,7 @@ export interface RuleSettings {
   wholeFranchise: boolean;
   /** FR-3: months after the last finished season before a franchise continues; 0 turns the rule off. */
   sequelGapMonths: number;
-  /** CT-1: recaps are never suggested. */
+  /** CT-1: recaps, and what the user marks as filler, are never suggested or counted (task 5.9). */
   skipRecaps: boolean;
   /** AV-2: a season still airing waits until it ends, unless the user already watches it weekly. */
   waitForReleasing: boolean;

@@ -14,6 +14,13 @@
       Your deferrals could not be read on this device, so they are not applied now. The app tries again each time you
       open this page.
     </p>
+    } @if (marksService.readFailed()) {
+    <p class="hint" role="alert">
+      Your marks (main story, filler and the rest) could not be read on this device, so AniList's roles are used now.
+      The app tries again each time you open this page.
+    </p>
+    } @if (markError(); as error) {
+    <p class="hint" role="alert">{{ error }}</p>
     } @if (view(); as view) { @if (view.main; as main) {
     <article class="main" aria-label="Main pick">
       <p class="eyebrow">Watch next</p>
@@ -37,7 +44,17 @@
       <ol class="plan" aria-label="Watch order">
         @for (piece of view.watchOrder; track piece.mediaId) {
         <li>
-          {{ pieceTitle(piece) }} @if (piece.rewatch) {
+          {{ pieceTitle(piece) }} @if (piece.role) {
+          <button
+            type="button"
+            class="role"
+            [class.marked]="piece.marked"
+            [attr.aria-label]="roleAction(planPiece(piece))"
+            (click)="changeRole(planPiece(piece))"
+          >
+            {{ roleLabels[piece.role] }}
+          </button>
+          } @if (piece.rewatch) {
           <span class="note">rewatch</span>
           } @if (piece.missing) {
           <span class="note warn">not in your list</span>
@@ -158,10 +175,19 @@
         <h3>Cleanup <span class="count">{{ view.cleanup.length }}</span></h3>
       </summary>
       <ul class="rows" aria-label="Cleanup">
-        @for (entry of view.cleanup; track entry.id) {
-        <li>
-          <span class="name">{{ title(entry) }}</span>
-          <span class="meta">Recap, not needed (AniList calls it a summary)</span>
+        @for (item of view.cleanup; track item.entry.id) {
+        <li class="with-action">
+          <span class="text">
+            <span class="name">{{ title(item.entry) }}</span>
+            <span class="meta">{{ cleanupReason(item) }}</span>
+          </span>
+          <ion-button
+            fill="clear"
+            size="small"
+            [attr.aria-label]="roleAction(leftOutPiece(item))"
+            (click)="changeRole(leftOutPiece(item))"
+            >Change</ion-button
+          >
         </li>
         }
       </ul>
@@ -204,6 +230,17 @@
               <span class="text">
                 <span class="name">{{ piece.title }}</span>
                 <span class="meta">{{ piece.format }}{{ piece.missing ? ' · not in your list' : '' }}</span>
+                @if (piece.role) {
+                <button
+                  type="button"
+                  class="role"
+                  [class.marked]="piece.marked"
+                  [attr.aria-label]="roleAction(piece)"
+                  (click)="changeRole(piece)"
+                >
+                  {{ roleLabels[piece.role] }}
+                </button>
+                }
               </span>
               <label class="skip">
                 <input type="checkbox" [checked]="piece.skip" (change)="toggleSkip(i)" />

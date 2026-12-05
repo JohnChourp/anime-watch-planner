@@ -38,6 +38,9 @@ const entry = (id: number, year: number | null, relations?: Relation[]): ListEnt
   },
 });
 
+/** The same entry as another format (a movie, an OVA): its relations stay. */
+const as = (listed: ListEntry, format: string): ListEntry => ({ ...listed, media: { ...listed.media, format } });
+
 const order = (entries: ListEntry[]) =>
   groupFranchises(entries).map((group) => group.items.map((item) => (item.entry ? item.mediaId : `-${item.mediaId}`)));
 
@@ -62,7 +65,7 @@ describe('groupFranchises', () => {
     expect(groupFranchises(entries)[0].items.map((item) => item.position)).toEqual([1, 2, 3]);
   });
 
-  it('puts a side story after its parent and a recap after what it summarises, and marks only SUMMARY as recap', () => {
+  it('puts a side story after its parent and a recap after what it summarises, and marks it as recap', () => {
     const entries = [
       entry(1, 2013, [related(5, 'SIDE_STORY', 2012), related(6, 'SUMMARY', 2012), related(7, 'SEQUEL', 2017)]),
       entry(7, 2017, [related(1, 'PREQUEL', 2013)]),
@@ -71,6 +74,38 @@ describe('groupFranchises', () => {
     const [group] = groupFranchises(entries);
     expect(group.items.map((item) => item.mediaId)).toEqual([1, 5, 6, 7, 8]);
     expect(group.items.filter((item) => item.recap).map((item) => item.mediaId)).toEqual([6]);
+  });
+
+  it('gives movies, OVAs and specials a role from AniList, and TV seasons none (task 5.9)', () => {
+    const movie = (id: number, type: string) => related(id, type, 2016, { format: 'MOVIE' });
+    const entries = [
+      entry(1, 2013, [movie(2, 'SEQUEL'), movie(3, 'SIDE_STORY'), movie(4, 'COMPILATION'), related(9, 'SEQUEL', 2018)]),
+      as(entry(5, 2014, [related(1, 'PARENT', 2013)]), 'OVA'),
+      as(entry(6, 2015, [related(1, 'CONTAINS', 2013)]), 'SPECIAL'),
+      as(entry(7, 2015, [related(1, 'OTHER', 2013)]), 'ONA'),
+      as(entry(8, 2019, [related(9, 'PREQUEL', 2018), related(1, 'SIDE_STORY', 2013)]), 'MOVIE'),
+    ];
+    const roles = Object.fromEntries(
+      groupFranchises(entries).flatMap((group) => group.items.map((item) => [item.mediaId, item.role])),
+    );
+    expect(roles).toEqual({
+      1: null,
+      2: 'main',
+      3: 'side',
+      4: 'recap',
+      5: 'side',
+      6: 'recap',
+      7: 'uncertain',
+      8: 'main',
+      9: null,
+    });
+  });
+
+  it('puts compilations after what they contain, by date, and counts them as recaps', () => {
+    const entries = [entry(1, 2013, [related(4, 'COMPILATION', 2012)]), entry(6, 2011, [related(1, 'CONTAINS', 2013)])];
+    const [group] = groupFranchises(entries);
+    expect(group.items.map((item) => item.mediaId)).toEqual([1, 6, 4]);
+    expect(group.items.filter((item) => item.recap).map((item) => item.mediaId)).toEqual([6, 4]);
   });
 
   it('keeps spin-offs, remakes, cameos and other links as separate franchises', () => {

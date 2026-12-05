@@ -1,10 +1,16 @@
+import type { ContentRole } from '../list/franchise';
+
 import { arrangeFranchise, recommend } from './recommend';
 import { DEFAULT_RULE_SETTINGS, RULESET_VERSION, type RuleSettings } from './rule-settings';
 import { rel, testEntry, type TestEntry } from './test-entries';
 
 const now = new Date(Date.UTC(2026, 11, 5));
-const run = (entries: ReturnType<typeof testEntry>[], settings: Partial<RuleSettings> = {}, deferrals = []) =>
-  recommend(entries, now, { ...DEFAULT_RULE_SETTINGS, ...settings }, deferrals);
+const run = (
+  entries: ReturnType<typeof testEntry>[],
+  settings: Partial<RuleSettings> = {},
+  deferrals = [],
+  marks: ReadonlyMap<number, ContentRole> = new Map(),
+) => recommend(entries, now, { ...DEFAULT_RULE_SETTINGS, ...settings }, deferrals, marks);
 const ids = (items: { entry: { media: { id: number } } }[]) => items.map((item) => item.entry.media.id);
 
 /** A franchise of three seasons: 1 → 2 → 3. */
@@ -71,9 +77,41 @@ describe('recommend', () => {
     ];
     const result = run(entries);
     expect(ids(result.ranked)).toEqual([1]);
-    expect(result.skippedRecaps.map((e) => e.media.id)).toEqual([2]);
+    expect(result.leftOut.map((e) => [e.entry.media.id, e.role, e.marked])).toEqual([[2, 'recap', false]]);
     expect(result.ranked[0].plan.map((p) => p.mediaId)).toEqual([1]);
-    expect(run(entries, { skipRecaps: false }).skippedRecaps).toEqual([]);
+    expect(run(entries, { skipRecaps: false }).leftOut).toEqual([]);
+  });
+
+  it("CT-1 with 5.9: the user's mark beats AniList; recap and filler leave the plan and the count, side stays", () => {
+    const entries = [
+      testEntry({ id: 1, status: 'COMPLETED', score: 8, completed: [2020, 1, 1], relations: [rel(2, 'SEQUEL')] }),
+      testEntry({ id: 2, status: 'PLANNING', relations: [rel(1, 'PREQUEL'), rel(3, 'SIDE_STORY'), rel(4, 'SUMMARY')] }),
+      testEntry({ id: 3, status: 'PLANNING', format: 'OVA', episodes: 2 }),
+      testEntry({ id: 4, status: 'PLANNING', format: 'MOVIE', episodes: 1 }),
+    ];
+    const plain = run(entries, { sequelGapMonths: 0 });
+    expect(plain.ranked[0].plan.map((p) => [p.mediaId, p.role, p.marked])).toEqual([
+      [2, null, false],
+      [3, 'side', false],
+    ]);
+    expect(plain.ranked[0].episodes).toBe(14);
+
+    // The user says the OVA is filler and the "recap" movie is the main story.
+    const marked = run(
+      entries,
+      { sequelGapMonths: 0 },
+      [],
+      new Map([
+        [3, 'filler'],
+        [4, 'main'],
+      ]),
+    );
+    expect(marked.ranked[0].plan.map((p) => [p.mediaId, p.role, p.marked])).toEqual([
+      [2, null, false],
+      [4, 'main', true],
+    ]);
+    expect(marked.ranked[0].episodes).toBe(13);
+    expect(marked.leftOut.map((e) => [e.entry.media.id, e.role, e.marked])).toEqual([[3, 'filler', true]]);
   });
 
   it('FR-5 and FR-1: a new franchise is one suggestion with every season, without a time limit', () => {
@@ -380,6 +418,7 @@ describe('recommend', () => {
       title: { romaji: null, english: null },
       format: null,
       recap: false,
+      role: null,
       position: mediaId,
     });
     const items = [1, 2, 3, 4].map(item);

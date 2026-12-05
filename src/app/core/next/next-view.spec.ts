@@ -59,7 +59,7 @@ describe('buildNextView', () => {
     const view = buildNextView(recommend(entries, now, DEFAULT_RULE_SETTINGS));
     expect(view.main?.entry.media.id).toBe(1);
     expect(view.alternatives).toEqual([]);
-    expect(view.cleanup.map((e) => e.media.id)).toEqual([2]);
+    expect(view.cleanup.map((e) => e.entry.media.id)).toEqual([2]);
   });
 
   it('shows nothing to pick from an empty list', () => {
@@ -190,6 +190,8 @@ describe('watchOrder', () => {
     episodes: 1,
     rewatch: false,
     missing,
+    role: 'main',
+    marked: false,
   });
 
   it('lists every piece up to the last one in the list, gaps included, and only counts the missing ones after it', () => {
