@@ -2,7 +2,7 @@
  * The version of the suggestion rules (decided at G5, 2026-12-05): raise it with every change to a rule or a weight,
  * so a suggestion can be compared with the ones the earlier version gave.
  */
-export const RULESET_VERSION = 4;
+export const RULESET_VERSION = 5;
 
 /** How much AniList users' average counts next to the user's own taste (TA-4). */
 export type AverageScoreWeight = 'off' | 'low' | 'medium';
@@ -59,4 +59,15 @@ export interface Deferral {
   order?: readonly number[];
   /** Pieces never put in the plan, such as a recap movie AniList does not mark as one. */
   skip?: readonly number[];
+}
+
+/**
+ * FB-1 (task 5.8): the user said "Not now" (until a day 30 days on) or "Not interested" (for good, until undone) about
+ * a suggestion. It names one piece; the whole franchise it belongs to is held. Kept on the device (decision Ε).
+ */
+export interface HiddenFranchise {
+  mediaId: number;
+  choice: 'not-now' | 'not-interested';
+  /** "Not now" holds until this day (00:00 UTC); null for "Not interested". */
+  until: Date | null;
 }

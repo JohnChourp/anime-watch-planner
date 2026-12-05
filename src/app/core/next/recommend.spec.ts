@@ -1,7 +1,7 @@
 import type { ContentRole } from '../list/franchise';
 
 import { arrangeFranchise, recommend } from './recommend';
-import { DEFAULT_RULE_SETTINGS, RULESET_VERSION, type RuleSettings } from './rule-settings';
+import { DEFAULT_RULE_SETTINGS, RULESET_VERSION, type HiddenFranchise, type RuleSettings } from './rule-settings';
 import { rel, testEntry, type TestEntry } from './test-entries';
 
 const now = new Date(Date.UTC(2026, 11, 5));
@@ -431,5 +431,47 @@ describe('recommend', () => {
     ]);
     expect(arrangeFranchise(items, { ...deferral, skip: [2] }).map((i) => i.mediaId)).toEqual([1, 3, 4]);
     expect(arrangeFranchise(items).map((i) => i.mediaId)).toEqual([1, 2, 3, 4]);
+  });
+  it('FB-1: "Not now" moves a franchise out of the ranking until its day, then it comes back', () => {
+    const entries = [...seasons({}, {}), testEntry({ id: 9 })];
+    const until = new Date(Date.UTC(2027, 0, 4));
+    // Season 2 named, so the whole franchise 1 → 2 is held.
+    const hidden: HiddenFranchise[] = [{ mediaId: 2, choice: 'not-now', until }];
+    const held = recommend(entries, now, DEFAULT_RULE_SETTINGS, [], new Map(), hidden);
+    expect(ids(held.ranked)).toEqual([9]);
+    expect(ids(held.notNow)).toEqual([1]);
+    expect(held.notNow[0].notNowUntil).toEqual(until);
+    expect(held.hidden).toEqual([]);
+    const later = recommend(entries, until, DEFAULT_RULE_SETTINGS, [], new Map(), hidden);
+    expect(ids(later.ranked).sort()).toEqual([1, 9]);
+    expect(later.notNow).toEqual([]);
+  });
+
+  it('FB-1: "Not interested" keeps a franchise out of suggestions and Waiting, and lists it to undo', () => {
+    const thisYear = now.getUTCFullYear();
+    const entries = [
+      ...seasons({ status: 'COMPLETED', score: 9, completed: [thisYear, 1, 1] }, {}),
+      testEntry({ id: 9 }),
+      testEntry({ id: 8 }),
+    ];
+    const hidden: HiddenFranchise[] = [
+      { mediaId: 1, choice: 'not-interested', until: null },
+      { mediaId: 8, choice: 'not-now', until: new Date(Date.UTC(2026, 11, 1)) }, // already over
+    ];
+    const result = recommend(entries, now, DEFAULT_RULE_SETTINGS, [], new Map(), hidden);
+    expect(ids(result.ranked).sort()).toEqual([8, 9]);
+    expect(result.waiting).toEqual([]);
+    expect(ids(result.hidden)).toEqual([1]);
+    expect(result.notNow).toEqual([]);
+  });
+
+  it('FB-1: the newest feedback on a franchise counts', () => {
+    const entries = seasons({}, {});
+    const result = recommend(entries, now, DEFAULT_RULE_SETTINGS, [], new Map(), [
+      { mediaId: 1, choice: 'not-interested', until: null },
+      { mediaId: 2, choice: 'not-now', until: new Date(Date.UTC(2027, 0, 4)) },
+    ]);
+    expect(ids(result.notNow)).toEqual([1]);
+    expect(result.hidden).toEqual([]);
   });
 });

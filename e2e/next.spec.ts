@@ -96,7 +96,7 @@ test('opens "What next" from the list and shows the pick, its reasons and the Wa
   const waiting = page.getByRole('list', { name: 'Waiting' });
   await expect(waiting).toContainText('Season Two');
   await expect(waiting).toContainText(`Opens 1 Jan ${thisYear + 2} · 2-year rule`);
-  await expect(page.getByText('Rules version 4')).toBeVisible();
+  await expect(page.getByText('Rules version 5')).toBeVisible();
 });
 
 test('defers the pick until a day, keeps it after a reload, and removes it again (5.7)', async ({ page }) => {
@@ -236,7 +236,7 @@ test('turns the 2-year rule off on the Rules page, keeps it after a reload, and 
   await expect(page.getByRole('button', { name: /Wait before the next season.*, Off$/ })).toBeVisible();
   await page.getByRole('button', { name: 'What next' }).click();
   await expect(main.getByRole('heading', { name: 'Season Two' })).toBeVisible();
-  await expect(page.getByText('Rules version 4 · your settings')).toBeVisible();
+  await expect(page.getByText('Rules version 5 · your settings')).toBeVisible();
 
   await page.reload();
   await expect(main.getByRole('heading', { name: 'Season Two' })).toBeVisible();
@@ -246,5 +246,39 @@ test('turns the 2-year rule off on the Rules page, keeps it after a reload, and 
   await expect(page.getByRole('button', { name: 'Back to defaults' })).toBeDisabled();
   await page.getByRole('button', { name: 'What next' }).click();
   await expect(page.getByRole('list', { name: 'Waiting' })).toContainText('Season Two');
-  await expect(page.getByText('Rules version 4 · data from AniList')).toBeVisible();
+  await expect(page.getByText('Rules version 5 · data from AniList')).toBeVisible();
+});
+
+test('hides a pick with "Not interested", keeps it after a reload, and brings it back with Undo (5.8)', async ({
+  page,
+}) => {
+  const entries = [
+    entry(1, 'Liked Show', 'COMPLETED', { score: 10, genres: ['Sports'] }),
+    entry(2, 'Sports Pick', 'PLANNING', { genres: ['Sports'] }),
+    entry(3, 'Other Pick', 'PLANNING'),
+  ];
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    const { query } = route.request().postDataJSON();
+    if (query.includes('Viewer')) return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
+    return route.fulfill({
+      json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries }] } } },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'What to watch next' }).click();
+  const main = page.getByRole('article', { name: 'Main pick' });
+  await expect(main.getByRole('heading', { name: 'Sports Pick' })).toBeVisible();
+
+  await main.getByRole('button', { name: 'Not for me: Sports Pick' }).click();
+  await page.locator('ion-action-sheet').getByRole('button', { name: 'Not interested' }).click();
+  await expect(main.getByRole('heading', { name: 'Other Pick' })).toBeVisible();
+
+  await page.reload();
+  await expect(main.getByRole('heading', { name: 'Other Pick' })).toBeVisible();
+  await page.getByText('Hidden by you').click();
+  const hidden = page.getByRole('list', { name: 'Hidden by you' });
+  await expect(hidden).toContainText('Sports Pick');
+  await hidden.getByRole('button', { name: 'Suggest Sports Pick again' }).click();
+  await expect(main.getByRole('heading', { name: 'Sports Pick' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Hidden by you' })).toBeHidden();
 });

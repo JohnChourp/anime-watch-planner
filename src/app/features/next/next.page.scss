@@ -196,3 +196,16 @@ details[open] summary h3::after {
   flex-direction: column;
   min-width: 0;
 }
+
+/* Defer and Not for me side by side (task 5.8). */
+.actions,
+.rows .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-1);
+}
+
+.rows .buttons {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}

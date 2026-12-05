@@ -1,7 +1,13 @@
 import type { ListEntry } from '../list/anilist-list';
 import { groupFranchises, type ContentRole, type Franchise, type FranchiseItem } from '../list/franchise';
 
-import { AVERAGE_SCORE_SHARE, RULESET_VERSION, type Deferral, type RuleSettings } from './rule-settings';
+import {
+  AVERAGE_SCORE_SHARE,
+  RULESET_VERSION,
+  type Deferral,
+  type HiddenFranchise,
+  type RuleSettings,
+} from './rule-settings';
 import { addMonths, analyseTaste, tasteFit, toDate, type TasteMatch, type TasteProfile } from './taste';
 
 /** One piece of a suggestion's watch plan, in order (FR-6). */
@@ -51,6 +57,8 @@ export interface Suggestion {
   /** The suggested piece alone, without the rewatch before it or the pieces after it: the "short" mood can offer
    * just that (G5 comparison, 2026-12-05). */
   nextPart: Pick<Suggestion, 'episodes' | 'episodesKnown' | 'minutes'>;
+  /** FB-1: the user said "Not now" until this day; such a suggestion is only in `notNow`. */
+  notNowUntil?: Date;
 }
 
 export interface WaitingItem {
@@ -68,6 +76,12 @@ export interface LeftOutItem {
   entry: ListEntry;
   role: 'recap' | 'filler';
   marked: boolean;
+}
+
+/** FB-1: a franchise the user is not interested in; listed so it can be suggested again. */
+export interface HiddenItem {
+  entry: ListEntry;
+  franchiseKey: number;
 }
 
 export interface ComingItem {
@@ -88,6 +102,10 @@ export interface Recommendations {
   airing: ListEntry[];
   /** Recaps and filler left out (CT-1, task 5.9); the cleanup list (5.2) shows them. */
   leftOut: LeftOutItem[];
+  /** FB-1: suggestions the user said "Not now" to, best first; never the main pick or a mood alternative. */
+  notNow: Suggestion[];
+  /** FB-1: franchises the user is not interested in; no suggestion and no Waiting row comes from them. */
+  hidden: HiddenItem[];
   taste: TasteProfile;
 }
 
@@ -109,6 +127,7 @@ export function recommend(
   settings: RuleSettings,
   deferrals: readonly Deferral[] = [],
   marks: ReadonlyMap<number, ContentRole> = new Map(),
+  hidden: readonly HiddenFranchise[] = [],
 ): Recommendations {
   const taste = analyseTaste(entries, now, settings);
   const episodesOf = knownEpisodes(entries);
@@ -119,6 +138,8 @@ export function recommend(
     coming: [],
     airing: [],
     leftOut: [],
+    notNow: [],
+    hidden: [],
     taste,
   };
 
@@ -136,6 +157,15 @@ export function recommend(
       .filter((d) => grouped.items.some((item) => item.mediaId === d.mediaId))
       .reduce<Deferral | undefined>((last, d) => (!last || d.notBefore > last.notBefore ? d : last), undefined);
     const franchise: Franchise = { key: grouped.key, items: arrangeFranchise(grouped.items, deferral) };
+    // FB-1: the latest still active "Not now" or "Not interested" on any piece of the franchise holds it whole.
+    const held = activeFeedback(grouped.items, hidden, now);
+    if (held?.choice === 'not-interested') {
+      const shown =
+        grouped.items.find((item) => item.mediaId === held.mediaId)?.entry ??
+        grouped.items.find((item) => item.entry)?.entry;
+      if (shown) result.hidden.push({ entry: shown, franchiseKey: grouped.key });
+    }
+    const notInterested = held?.choice === 'not-interested';
     const franchiseKey = franchise.key;
     const items = franchise.items;
     // What the user watched and scored counts whole, skipped pieces too: skipping only shapes the plan.
@@ -184,11 +214,13 @@ export function recommend(
       const entry = start.entry as ListEntry;
       const started = isWatching(entry, settings) || airingHere;
       // OUT-3: a held franchise lists every open piece it holds back, not only the first (G5 comparison).
-      const held = (settings.wholeFranchise ? available : [start]).map((item) => item.entry as ListEntry);
+      const holds = (settings.wholeFranchise ? available : [start]).map((item) => item.entry as ListEntry);
+      // FB-1: "Not interested" also keeps the franchise out of Waiting.
+      if (notInterested) continue;
       // DF-1 overrides FR-3 both ways; FR-3 only holds back what the user has not started.
       if (deferral) {
         if (now < deferral.notBefore) {
-          for (const piece of held) {
+          for (const piece of holds) {
             result.waiting.push({
               entry: piece,
               franchiseKey,
@@ -203,7 +235,7 @@ export function recommend(
       } else if (!started && watched.length && settings.sequelGapMonths > 0 && lastCompletedAt) {
         const unlocksAt = addMonths(lastCompletedAt, settings.sequelGapMonths);
         if (now < unlocksAt) {
-          for (const piece of held) {
+          for (const piece of holds) {
             result.waiting.push({
               entry: piece,
               franchiseKey,
@@ -231,7 +263,7 @@ export function recommend(
       const share = average === null || !taste.scored ? 0 : AVERAGE_SCORE_SHARE[settings.averageScoreWeight];
       // TA-4: AniList's average counts, less than the user's own taste.
       const value = share ? (1 - share) * fit.value + share * ((average as number) / 10 - taste.mean) : fit.value;
-      result.ranked.push({
+      const suggestion: Suggestion = {
         entry,
         franchiseKey,
         kind,
@@ -247,14 +279,30 @@ export function recommend(
           plan.filter((piece) => piece.mediaId === entry.media.id),
           entries,
         ),
-      });
+      };
+      if (held?.until) result.notNow.push({ ...suggestion, notNowUntil: held.until });
+      else result.ranked.push(suggestion);
     }
   }
 
   result.ranked = rank(result.ranked, settings);
+  result.notNow = rank(result.notNow, settings);
   result.waiting.sort((a, b) => a.unlocksAt.getTime() - b.unlocksAt.getTime() || a.entry.media.id - b.entry.media.id);
   result.coming.sort((a, b) => a.entry.media.id - b.entry.media.id);
   return result;
+}
+
+/**
+ * FB-1: the franchise's latest feedback that still holds: "Not interested" always, "Not now" until its day. With
+ * several, the last one in the list (the newest) counts.
+ */
+function activeFeedback(
+  items: readonly FranchiseItem[],
+  hidden: readonly HiddenFranchise[],
+  now: Date,
+): HiddenFranchise | undefined {
+  const ids = new Set(items.map((item) => item.mediaId));
+  return hidden.filter((h) => ids.has(h.mediaId) && (!h.until || now < h.until)).at(-1);
 }
 
 /** FR-1: what the user is watching comes first (G5 comparison, 2026-12-05); each group is ranked by rankByTaste. */
