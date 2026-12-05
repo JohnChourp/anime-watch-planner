@@ -179,3 +179,20 @@ details summary {
 details[open] summary h3::after {
   content: ' ▴';
 }
+
+.defer {
+  margin: var(--app-space-3) 0 0;
+}
+
+.rows li.with-action {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-2);
+}
+
+.rows .text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}

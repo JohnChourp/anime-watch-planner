@@ -21,6 +21,8 @@ export interface PlanPiece {
 export interface Suggestion {
   /** The list entry the suggestion starts from. */
   entry: ListEntry;
+  /** The franchise it belongs to (`Franchise.key`), so the page can defer it (DF-1). */
+  franchiseKey: number;
   /** 'new': nothing of the franchise watched or started (FR-5); 'continue': goes on from where the user is, and
    * always for a piece already started; 'rewatch': starts the franchise again from the first piece, then the new
    * ones (FR-3). */
@@ -49,6 +51,8 @@ export interface Suggestion {
 
 export interface WaitingItem {
   entry: ListEntry;
+  /** The franchise it belongs to (`Franchise.key`). */
+  franchiseKey: number;
   rule: 'FR-3' | 'DF-1';
   unlocksAt: Date;
   lastCompletedAt: Date | null;
@@ -102,11 +106,18 @@ export function recommend(
     taste,
   };
 
-  for (const franchise of groupFranchises(entries)) {
+  for (const grouped of groupFranchises(entries)) {
+    // DF-1: with several deferrals on one franchise, the latest date holds, with its order and skipped pieces.
+    const deferral = deferrals
+      .filter((d) => grouped.items.some((item) => item.mediaId === d.mediaId))
+      .reduce<Deferral | undefined>((last, d) => (!last || d.notBefore > last.notBefore ? d : last), undefined);
+    const franchise: Franchise = { key: grouped.key, items: arrangeFranchise(grouped.items, deferral) };
+    const franchiseKey = franchise.key;
     const items = franchise.items;
-    const watched = items.filter((item) => item.entry && WATCHED_STATUSES.has(item.entry.status));
+    // What the user watched and scored counts whole, skipped pieces too: skipping only shapes the plan.
+    const watched = grouped.items.filter((item) => item.entry && WATCHED_STATUSES.has(item.entry.status));
     const { date: lastCompletedAt, estimated: lastCompletedEstimated } = lastFinished(watched);
-    const scores = items.map((item) => item.entry?.score ?? 0).filter((score) => score > 0);
+    const scores = grouped.items.map((item) => item.entry?.score ?? 0).filter((score) => score > 0);
     const franchiseScore = scores.length ? round1(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
 
     const available: FranchiseItem[] = [];
@@ -150,15 +161,12 @@ export function recommend(
       // OUT-3: a held franchise lists every open piece it holds back, not only the first (G5 comparison).
       const held = (settings.wholeFranchise ? available : [start]).map((item) => item.entry as ListEntry);
       // DF-1 overrides FR-3 both ways; FR-3 only holds back what the user has not started.
-      // With several deferrals on one franchise, the latest date holds.
-      const deferral = deferrals
-        .filter((d) => items.some((item) => item.mediaId === d.mediaId))
-        .reduce<Deferral | undefined>((last, d) => (!last || d.notBefore > last.notBefore ? d : last), undefined);
       if (deferral) {
         if (now < deferral.notBefore) {
           for (const piece of held) {
             result.waiting.push({
               entry: piece,
+              franchiseKey,
               rule: 'DF-1',
               unlocksAt: deferral.notBefore,
               lastCompletedAt,
@@ -171,7 +179,14 @@ export function recommend(
         const unlocksAt = addMonths(lastCompletedAt, settings.sequelGapMonths);
         if (now < unlocksAt) {
           for (const piece of held) {
-            result.waiting.push({ entry: piece, rule: 'FR-3', unlocksAt, lastCompletedAt, lastCompletedEstimated });
+            result.waiting.push({
+              entry: piece,
+              franchiseKey,
+              rule: 'FR-3',
+              unlocksAt,
+              lastCompletedAt,
+              lastCompletedEstimated,
+            });
           }
           continue;
         }
@@ -193,6 +208,7 @@ export function recommend(
       const value = share ? (1 - share) * fit.value + share * ((average as number) / 10 - taste.mean) : fit.value;
       result.ranked.push({
         entry,
+        franchiseKey,
         kind,
         plan,
         ...totals(plan, entries),
@@ -240,6 +256,21 @@ function rankByTaste(suggestions: Suggestion[]): Suggestion[] {
     .sort((a, b) => b.franchiseScore - a.franchiseScore || b.value - a.value || a.entry.media.id - b.entry.media.id);
   scoredSlots.forEach((slot, i) => (sorted[slot] = byFranchise[i]));
   return sorted;
+}
+
+/**
+ * DF-1: the franchise in the user's own order, without the pieces the user skips. The ordered pieces take the places
+ * they had in AniList's order, so a piece the order leaves out, or one AniList adds later, keeps its place.
+ */
+export function arrangeFranchise(items: readonly FranchiseItem[], deferral?: Deferral): FranchiseItem[] {
+  if (!deferral) return [...items];
+  const skip = new Set(deferral.skip ?? []);
+  const kept = items.filter((item) => !skip.has(item.mediaId));
+  const place = new Map((deferral.order ?? []).map((id, i) => [id, i]));
+  const slots = kept.flatMap((item, i) => (place.has(item.mediaId) ? [i] : []));
+  const moved = slots.map((i) => kept[i]).sort((a, b) => (place.get(a.mediaId) ?? 0) - (place.get(b.mediaId) ?? 0));
+  slots.forEach((slot, i) => (kept[slot] = moved[i]));
+  return kept.map((item, i) => ({ ...item, position: i + 1 }));
 }
 
 /**

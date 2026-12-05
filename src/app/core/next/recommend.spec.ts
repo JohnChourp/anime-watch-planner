@@ -1,4 +1,4 @@
-import { recommend } from './recommend';
+import { arrangeFranchise, recommend } from './recommend';
 import { DEFAULT_RULE_SETTINGS, RULESET_VERSION, type RuleSettings } from './rule-settings';
 import { rel, testEntry, type TestEntry } from './test-entries';
 
@@ -343,5 +343,54 @@ describe('recommend', () => {
       { mediaId: 2, notBefore: later },
     ]);
     expect(result.waiting.map((w) => [w.rule, w.unlocksAt])).toEqual([['DF-1', later]]);
+  });
+  it("DF-1: the deferral's own order and skipped pieces shape the plan, even after its date (JUJUTSU KAISEN)", () => {
+    // 10 is the movie before season 1 (a PREQUEL on AniList), 4 a side-story movie the user skips.
+    const done = { status: 'COMPLETED' as const, score: 10, completed: [2024, 11, 24] as [number, number, number] };
+    const jjk = [
+      testEntry({ ...done, id: 10, format: 'MOVIE', episodes: 1, relations: [rel(1, 'SEQUEL')] }),
+      testEntry({ ...done, id: 1, relations: [rel(10, 'PREQUEL'), rel(2, 'SEQUEL', 2023)] }),
+      testEntry({
+        ...done,
+        id: 2,
+        year: 2023,
+        relations: [rel(1, 'PREQUEL'), rel(3, 'SEQUEL', 2026), rel(4, 'SIDE_STORY', 2024, { format: 'MOVIE' })],
+      }),
+      testEntry({ id: 3, year: 2026, relations: [rel(2, 'PREQUEL', 2023)] }),
+    ];
+    const plan = (deferrals: Parameters<typeof recommend>[3], at = new Date(Date.UTC(2027, 10, 2))) =>
+      recommend(jjk, at, DEFAULT_RULE_SETTINGS, deferrals).ranked[0].plan.map((p) => p.mediaId);
+    expect(plan([])).toEqual([10, 1, 2, 4, 3]);
+
+    const deferral = { mediaId: 3, notBefore: new Date(Date.UTC(2027, 10, 1)), order: [1, 10, 2, 3], skip: [4] };
+    const held = recommend(jjk, now, DEFAULT_RULE_SETTINGS, [deferral]);
+    expect(held.ranked).toEqual([]);
+    expect(held.waiting.map((w) => [w.entry.media.id, w.rule, w.franchiseKey])).toEqual([[3, 'DF-1', 1]]);
+    expect(plan([deferral])).toEqual([1, 10, 2, 3]);
+    const [pick] = recommend(jjk, new Date(Date.UTC(2027, 10, 2)), DEFAULT_RULE_SETTINGS, [deferral]).ranked;
+    expect(pick.kind).toBe('rewatch');
+    expect(pick.franchiseKey).toBe(1);
+    expect(pick.episodes).toBe(12 + 1 + 12 + 12);
+  });
+
+  it('DF-1: ordered pieces take the places they had, so pieces outside the order keep theirs', () => {
+    const item = (mediaId: number) => ({
+      mediaId,
+      entry: null,
+      title: { romaji: null, english: null },
+      format: null,
+      recap: false,
+      position: mediaId,
+    });
+    const items = [1, 2, 3, 4].map(item);
+    const deferral = { mediaId: 1, notBefore: now };
+    expect(arrangeFranchise(items, { ...deferral, order: [3, 1] }).map((i) => [i.mediaId, i.position])).toEqual([
+      [3, 1],
+      [2, 2],
+      [1, 3],
+      [4, 4],
+    ]);
+    expect(arrangeFranchise(items, { ...deferral, skip: [2] }).map((i) => i.mediaId)).toEqual([1, 3, 4]);
+    expect(arrangeFranchise(items).map((i) => i.mediaId)).toEqual([1, 2, 3, 4]);
   });
 });

@@ -89,5 +89,68 @@ test('opens "What next" from the list and shows the pick, its reasons and the Wa
   const waiting = page.getByRole('list', { name: 'Waiting' });
   await expect(waiting).toContainText('Season Two');
   await expect(waiting).toContainText(`Opens 1 Jan ${thisYear + 2} · 2-year rule`);
-  await expect(page.getByText('Rules version 2')).toBeVisible();
+  await expect(page.getByText('Rules version 3')).toBeVisible();
+});
+
+test('defers the pick until a day, keeps it after a reload, and removes it again (5.7)', async ({ page }) => {
+  const entries = [
+    entry(1, 'Liked Show', 'COMPLETED', { score: 10, genres: ['Sports'], completedAt: date(2019, 5, 1) }),
+    entry(2, 'Sports Pick', 'PLANNING', { genres: ['Sports'] }),
+  ];
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    const { query } = route.request().postDataJSON();
+    if (query.includes('Viewer')) return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
+    return route.fulfill({
+      json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries }] } } },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'What to watch next' }).click();
+  const main = page.getByRole('article', { name: 'Main pick' });
+  await expect(main.getByRole('heading', { name: 'Sports Pick' })).toBeVisible();
+  await main.getByRole('button', { name: 'Defer' }).click();
+
+  const sheet = page.getByRole('form', { name: 'Deferral' });
+  await expect(sheet.getByRole('list', { name: 'Your watch order' })).toContainText('Sports Pick');
+  const save = page.getByRole('button', { name: 'Save' });
+  await expect(save).toBeDisabled();
+  await sheet.getByLabel('Not before').fill('2099-11-01');
+  await save.click();
+  await expect(sheet).toBeHidden();
+
+  const waiting = page.getByRole('list', { name: 'Waiting' });
+  await expect(waiting).toContainText('Opens 1 Nov 2099 · deferred');
+  await expect(main).toBeHidden();
+
+  await page.reload();
+  await expect(waiting).toContainText('Opens 1 Nov 2099 · deferred');
+  await waiting.getByRole('button', { name: 'Edit deferral of Sports Pick' }).click();
+  await expect(sheet.getByLabel('Not before')).toHaveValue('2099-11-01');
+  await sheet.getByRole('button', { name: 'Remove deferral' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click();
+  await expect(main.getByRole('heading', { name: 'Sports Pick' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Waiting' })).toBeHidden();
+});
+
+test('defers a suggestion from More suggestions (5.7)', async ({ page }) => {
+  const entries = [1, 2, 3, 4, 5].map((id) => entry(id, `Show ${id}`, 'PLANNING'));
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    const { query } = route.request().postDataJSON();
+    if (query.includes('Viewer')) return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
+    return route.fulfill({
+      json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries }] } } },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'What to watch next' }).click();
+  await page.getByRole('heading', { name: /More suggestions/ }).click();
+  const more = page.getByRole('list', { name: 'More suggestions' });
+  const first = more.getByRole('button', { name: /^Defer / }).first();
+  const name = ((await first.getAttribute('aria-label')) ?? '').replace('Defer ', '');
+  await first.click();
+  await page.getByRole('form', { name: 'Deferral' }).getByLabel('Not before').fill('2099-01-01');
+  await page.getByRole('button', { name: 'Save' }).click();
+  const waiting = page.getByRole('list', { name: 'Waiting' });
+  await expect(waiting).toContainText(name);
+  await expect(waiting).toContainText('Opens 1 Jan 2099 · deferred');
 });

@@ -75,6 +75,8 @@ export class ListService {
     if (!cache || !cache.sessionId || cache.sessionId !== this.auth.sessionId()) return null;
     return !viewer || viewer.id === cache.userId ? cache.entries : null;
   });
+  /** The AniList user whose list is shown, or null: whose deferrals the "What next" page reads (task 5.7). */
+  readonly userId = computed(() => (this.entries() ? (this.cache()?.userId ?? null) : null));
   /** The name saved with the list shown, for the title while the app has no network yet (G4 improvements, point 7). */
   readonly ownerName = computed(() => (this.entries() ? (this.cache()?.userName ?? null) : null));
   /** When the list was last fetched in full (device time, ms), or null: the 30-day clock, not "updated …". */

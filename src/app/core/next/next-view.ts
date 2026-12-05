@@ -37,6 +37,8 @@ export interface NextView {
   watchOrder: PlanPiece[];
   moreMissing: number;
   alternatives: Alternative[];
+  /** The other suggestions, best first, so any of them can be deferred (task 5.7, approved 2026-12-05). */
+  more: Suggestion[];
   waiting: WaitingItem[];
   coming: ComingItem[];
   /** Watched week by week while it airs (AV-2); never the main pick. */
@@ -71,6 +73,7 @@ export function buildNextView(result: Recommendations): NextView {
     watchOrder: order.pieces,
     moreMissing: order.moreMissing,
     alternatives,
+    more: rest.filter((s) => !used.has(s)),
     waiting: result.waiting,
     coming: result.coming,
     airing: result.airing,

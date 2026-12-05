@@ -45,6 +45,9 @@
         +{{ view.moreMissing }} later {{ view.moreMissing === 1 ? 'piece' : 'pieces' }} not in your list
       </p>
       }
+      <ion-button class="defer" fill="outline" size="small" (click)="openEditor(main.entry, main.franchiseKey)">
+        {{ deferred(main.franchiseKey) ? 'Edit deferral' : 'Defer' }}
+      </ion-button>
     </article>
 
     @if (view.alternatives.length) {
@@ -59,9 +62,40 @@
         } @else {
         <p class="meta">{{ kindLabels[alt.suggestion.kind] }} · {{ lengthLabel(alt.suggestion) }}</p>
         }
+        <ion-button
+          class="defer"
+          fill="clear"
+          size="small"
+          (click)="openEditor(alt.suggestion.entry, alt.suggestion.franchiseKey)"
+        >
+          {{ deferred(alt.suggestion.franchiseKey) ? 'Edit deferral' : 'Defer' }}
+        </ion-button>
       </li>
       }
     </ul>
+    } @if (view.more.length) {
+    <details>
+      <summary>
+        <h3>More suggestions <span class="count">{{ view.more.length }}</span></h3>
+      </summary>
+      <ul class="rows" aria-label="More suggestions">
+        @for (s of view.more; track s.entry.id) {
+        <li class="with-action">
+          <span class="text">
+            <span class="name">{{ title(s.entry) }}</span>
+            <span class="meta">{{ kindLabels[s.kind] }} · {{ lengthLabel(s) }}</span>
+          </span>
+          <ion-button
+            fill="clear"
+            size="small"
+            [attr.aria-label]="(deferred(s.franchiseKey) ? 'Edit deferral of ' : 'Defer ') + title(s.entry)"
+            (click)="openEditor(s.entry, s.franchiseKey)"
+            >{{ deferred(s.franchiseKey) ? 'Edit' : 'Defer' }}</ion-button
+          >
+        </li>
+        }
+      </ul>
+    </details>
     } } @else {
     <p class="hint">Nothing to suggest yet: add anime to Planning, or wait for what is listed below.</p>
     } @if (view.airing.length) {
@@ -80,11 +114,22 @@
     <h3>Waiting <span class="count">{{ view.waiting.length }}</span></h3>
     <ul class="rows" aria-label="Waiting">
       @for (item of view.waiting; track item.entry.id) {
-      <li>
-        <span class="name">{{ title(item.entry) }}</span>
-        <span class="meta"
-          >Opens {{ dayLabel(item.unlocksAt) }} · {{ item.rule === 'DF-1' ? 'deferred' : '2-year rule' }}</span
+      <li [class.with-action]="item.rule === 'DF-1'">
+        <span class="text">
+          <span class="name">{{ title(item.entry) }}</span>
+          <span class="meta"
+            >Opens {{ dayLabel(item.unlocksAt) }} · {{ item.rule === 'DF-1' ? 'deferred' : '2-year rule' }}</span
+          >
+        </span>
+        @if (item.rule === 'DF-1') {
+        <ion-button
+          fill="clear"
+          size="small"
+          [attr.aria-label]="'Edit deferral of ' + title(item.entry)"
+          (click)="openEditor(item.entry, item.franchiseKey)"
+          >Edit</ion-button
         >
+        }
       </li>
       }
     </ul>
@@ -118,8 +163,76 @@
     </details>
     }
     <p class="credit">Rules version {{ view.rulesetVersion }} · data from AniList</p>
-    } @else {
+    } @else if (!list.entries()) {
     <p class="hint">Load your list on the List page first.</p>
     }
   </section>
+
+  <ion-modal [isOpen]="!!editor()" (didDismiss)="closeEditor()">
+    <ng-template>
+      @if (editor(); as editor) {
+      <ion-header>
+        <ion-toolbar>
+          <ion-buttons slot="start">
+            <ion-button [disabled]="saving()" (click)="closeEditor()">Cancel</ion-button>
+          </ion-buttons>
+          <ion-title>{{ editor.existing.length ? 'Edit deferral' : 'Defer' }}</ion-title>
+          <ion-buttons slot="end">
+            <ion-button [strong]="true" [disabled]="!canSave()" (click)="save()">Save</ion-button>
+          </ion-buttons>
+        </ion-toolbar>
+      </ion-header>
+      <ion-content>
+        <div class="deferral" role="form" aria-label="Deferral">
+          <p class="name">{{ editor.title }}</p>
+          <label class="field">
+            <span>Not before</span>
+            <input type="date" [value]="editor.day" (input)="setDay($any($event.target).value)" />
+          </label>
+          <p class="meta">
+            Until this day the franchise waits under Waiting. After it, your order and skipped pieces still hold.
+          </p>
+          <h3>Watch order</h3>
+          <ol class="order" aria-label="Your watch order">
+            @for (piece of editor.pieces; track piece.mediaId; let i = $index, first = $first, last = $last) {
+            <li [class.skipped]="piece.skip">
+              <span class="text">
+                <span class="name">{{ piece.title }}</span>
+                <span class="meta">{{ piece.format }}{{ piece.missing ? ' · not in your list' : '' }}</span>
+              </span>
+              <label class="skip">
+                <input type="checkbox" [checked]="piece.skip" (change)="toggleSkip(i)" />
+                Skip
+              </label>
+              <ion-button
+                fill="clear"
+                size="small"
+                [disabled]="first"
+                [attr.aria-label]="'Move ' + piece.title + ' up'"
+                (click)="move(i, -1)"
+                >↑</ion-button
+              >
+              <ion-button
+                fill="clear"
+                size="small"
+                [disabled]="last"
+                [attr.aria-label]="'Move ' + piece.title + ' down'"
+                (click)="move(i, 1)"
+                >↓</ion-button
+              >
+            </li>
+            }
+          </ol>
+          @if (message()) {
+          <p class="error" role="alert">{{ message() }}</p>
+          } @if (editor.existing.length) {
+          <ion-button expand="block" fill="outline" color="danger" [disabled]="saving()" (click)="remove()"
+            >Remove deferral</ion-button
+          >
+          }
+        </div>
+      </ion-content>
+      }
+    </ng-template>
+  </ion-modal>
 </ion-content>

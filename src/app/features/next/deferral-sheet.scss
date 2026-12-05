@@ -1,0 +1,73 @@
+/* The deferral sheet of the "What next" page (task 5.7), apart so each style file stays within its budget. */
+
+.deferral {
+  width: min(100%, 36rem);
+  margin: 0 auto;
+  padding: var(--app-space-4);
+
+  .field {
+    display: grid;
+    gap: var(--app-space-1);
+    margin: var(--app-space-4) 0 var(--app-space-2);
+    font-weight: 600;
+
+    input {
+      min-height: var(--app-touch-min);
+      padding: 0 var(--app-space-3);
+      border: 1px solid var(--ion-color-medium);
+      border-radius: var(--app-radius-m);
+      background: var(--ion-background-color);
+      color: var(--ion-text-color);
+      font: inherit;
+      font-weight: 400;
+    }
+  }
+
+  .error {
+    color: var(--ion-color-danger);
+  }
+}
+
+.order {
+  display: grid;
+  margin: 0 0 var(--app-space-4);
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: var(--app-space-1);
+    min-height: var(--app-touch-min);
+    padding: var(--app-space-1) 0;
+    border-bottom: 1px solid var(--ion-color-light-shade);
+    transition: opacity var(--app-motion-medium) var(--app-ease);
+
+    &.skipped {
+      opacity: 0.55;
+
+      .name {
+        text-decoration: line-through;
+      }
+    }
+  }
+
+  .text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .skip {
+    display: flex;
+    align-items: center;
+    gap: var(--app-space-1);
+    min-height: var(--app-touch-min);
+    font-size: var(--app-font-caption);
+  }
+}
+
+.order ion-button {
+  font-size: var(--app-font-title);
+}
