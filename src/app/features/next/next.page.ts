@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import {
   AlertController,
   IonBackButton,
@@ -24,7 +25,8 @@ import {
   type PlanPiece,
   type Suggestion,
 } from '../../core/next/recommend';
-import { DEFAULT_RULE_SETTINGS, type Deferral } from '../../core/next/rule-settings';
+import { DEFAULT_RULE_SETTINGS, type Deferral, type RuleSettings } from '../../core/next/rule-settings';
+import { RuleSettingsService } from '../../core/next/rule-settings.service';
 
 const KIND_LABELS: Record<Suggestion['kind'], string> = {
   new: 'New',
@@ -71,8 +73,8 @@ interface EditorPiece {
 
 const OPEN_STATUSES = new Set(['CURRENT', 'PLANNING', 'PAUSED']);
 /** CT-1: a piece the plan leaves out is never one still to watch (review of #19). */
-const leftOutRole = (role: ContentRole | null) =>
-  DEFAULT_RULE_SETTINGS.skipRecaps && (role === 'recap' || role === 'filler');
+const leftOutRole = (role: ContentRole | null, settings: Readonly<RuleSettings>) =>
+  settings.skipRecaps && (role === 'recap' || role === 'filler');
 const NOT_OUT = new Set(['NOT_YET_RELEASED', 'RELEASING']);
 
 /** The deferral sheet (task 5.7) of one franchise. */
@@ -97,12 +99,14 @@ interface Editor {
   templateUrl: 'next.page.html',
   styleUrls: ['next.page.scss', 'deferral-sheet.scss', 'content-role.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonButtons, IonBackButton, IonButton, IonTitle, IonContent, IonModal],
+  imports: [IonHeader, IonToolbar, IonButtons, IonBackButton, IonButton, IonTitle, IonContent, IonModal, RouterLink],
 })
 export class NextPage {
   protected readonly list = inject(ListService);
   protected readonly deferralService = inject(DeferralService);
   protected readonly marksService = inject(ContentMarksService);
+  /** The user's values for the configurable rules (task 5.6); the operator's defaults until changed. */
+  protected readonly rules = inject(RuleSettingsService);
   private readonly alerts = inject(AlertController);
   /** Today's real date (IN-4), taken again each time the page opens, so a date that passed unlocks its item. */
   private readonly today = signal(new Date());
@@ -110,13 +114,14 @@ export class NextPage {
     const entries = this.list.entries();
     return new Map<number, Franchise>(entries ? groupFranchises(entries).map((f) => [f.key, f]) : []);
   });
-  /** The configurable rules use the operator's defaults until the settings page (5.6). */
+  /** The user's values for the configurable rules (task 5.6), the operator's defaults until changed. */
   protected readonly view = computed(() => {
     const entries = this.list.entries();
     const deferrals = this.deferralService.deferrals();
     const marks = this.marksService.marks();
-    return entries && deferrals && marks
-      ? buildNextView(recommend(entries, this.today(), DEFAULT_RULE_SETTINGS, deferrals, marks))
+    const settings = this.rules.settings();
+    return entries && deferrals && marks && settings
+      ? buildNextView(recommend(entries, this.today(), settings, deferrals, marks))
       : null;
   });
   private readonly labels = computed(() => {
@@ -169,6 +174,7 @@ export class NextPage {
     this.today.set(new Date());
     this.deferralService.retry();
     this.marksService.retry();
+    this.rules.retry();
     this.markError.set(null);
   }
 
@@ -261,10 +267,11 @@ export class NextPage {
     );
     const skip = new Set(latest?.skip ?? []);
     const marks = this.marksService.marks() ?? new Map<number, ContentMark>();
+    const settings = this.settings();
     // AniList's recaps are skipped anyway (CT-1), so the sheet does not offer them. A piece the user marked stays,
     // so the mark can be changed back here.
     const items = arrangeFranchise(franchise.items, latest && { ...latest, skip: [] }).filter(
-      (item) => marks.has(item.mediaId) || !(item.role === 'recap' && DEFAULT_RULE_SETTINGS.skipRecaps),
+      (item) => marks.has(item.mediaId) || !(item.role === 'recap' && settings.skipRecaps),
     );
     this.message.set(null);
     this.editor.set({
@@ -285,7 +292,7 @@ export class NextPage {
           role,
           marked: marks.has(item.mediaId),
           listedOpen: listed,
-          open: listed && !leftOutRole(role),
+          open: listed && !leftOutRole(role, settings),
           skip: skip.has(item.mediaId),
         };
       }),
@@ -376,7 +383,11 @@ export class NextPage {
 
   /** A sheet piece with its new role: a recap or filler is no longer one still to watch, and back again. */
   private remarked(piece: EditorPiece, role: ContentRole | null, marked: boolean): EditorPiece {
-    return { ...piece, role, marked, open: piece.listedOpen && !leftOutRole(role) };
+    return { ...piece, role, marked, open: piece.listedOpen && !leftOutRole(role, this.settings()) };
+  }
+
+  private settings(): Readonly<RuleSettings> {
+    return this.rules.settings() ?? DEFAULT_RULE_SETTINGS;
   }
 
   private anilistRole(mediaId: number): ContentRole | null {

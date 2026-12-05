@@ -1,0 +1,153 @@
+<ion-header [translucent]="true">
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/next" text="What next"></ion-back-button>
+    </ion-buttons>
+    <ion-title>Rules</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <section class="rules">
+    @if (rules.readFailed()) {
+    <p class="hint" role="alert">
+      Your rules could not be read on this device, so the defaults are used now. The app tries again each time you open
+      this page.
+    </p>
+    } @if (message(); as message) {
+    <p class="hint" role="alert">{{ message }}</p>
+    } @if (!list.entries()) {
+    <p class="hint">Load your list on the List page first: your rules are saved with your AniList account.</p>
+    } @else if (rules.settings(); as s) {
+    <p class="lead">How "What next" picks for you. Each change is saved on this device at once.</p>
+
+    <ion-list lines="full" aria-label="Your list">
+      <ion-list-header><h2>Your list</h2></ion-list-header>
+      <ion-item>
+        <ion-toggle [checked]="s.backlogIsPlanning" (ionChange)="setSwitch('backlogIsPlanning', $event.detail.checked)">
+          <ion-label class="ion-text-wrap">
+            Watching at episode 0 is a backlog
+            <ion-note
+              >Treated like Planning, not as a show you are watching. Default: {{ onOff(defaults.backlogIsPlanning)
+              }}.</ion-note
+            >
+          </ion-label>
+        </ion-toggle>
+      </ion-item>
+    </ion-list>
+
+    <ion-list lines="full" aria-label="Franchises">
+      <ion-list-header><h2>Franchises</h2></ion-list-header>
+      <ion-item>
+        <ion-toggle [checked]="s.wholeFranchise" (ionChange)="setSwitch('wholeFranchise', $event.detail.checked)">
+          <ion-label class="ion-text-wrap">
+            Watch a franchise whole, in order
+            <ion-note
+              >One suggestion per franchise, season by season. Default: {{ onOff(defaults.wholeFranchise) }}.</ion-note
+            >
+          </ion-label>
+        </ion-toggle>
+      </ion-item>
+      <ion-item>
+        <ion-select
+          interface="popover"
+          [value]="s.sequelGapMonths"
+          (ionChange)="setNumber('sequelGapMonths', $event.detail.value)"
+        >
+          <ion-label slot="label" class="ion-text-wrap">
+            Wait before the next season
+            <ion-note
+              >After you finish a season, the next one waits this long and comes back as "rewatch + new". Default: {{
+              gapLabel(defaults.sequelGapMonths) }}.</ion-note
+            >
+          </ion-label>
+          @for (months of gapChoices; track months) {
+          <ion-select-option [value]="months">{{ gapLabel(months) }}</ion-select-option>
+          }
+        </ion-select>
+      </ion-item>
+    </ion-list>
+
+    <ion-list lines="full" aria-label="Taste">
+      <ion-list-header><h2>Taste</h2></ion-list-header>
+      <ion-item>
+        <ion-select
+          interface="popover"
+          [value]="s.lowScoreThreshold"
+          (ionChange)="setNumber('lowScoreThreshold', $event.detail.value)"
+        >
+          <ion-label slot="label" class="ion-text-wrap">
+            Low score: at or below
+            <ion-note>Low scores say more, so they count double. Default: {{ defaults.lowScoreThreshold }}.</ion-note>
+          </ion-label>
+          @for (score of lowScoreChoices; track score) {
+          <ion-select-option [value]="score">{{ score }}</ion-select-option>
+          }
+        </ion-select>
+      </ion-item>
+      <ion-item>
+        <ion-select
+          interface="popover"
+          [value]="s.moodMonths"
+          (ionChange)="setNumber('moodMonths', $event.detail.value)"
+        >
+          <ion-label slot="label" class="ion-text-wrap">
+            Your current mood: the last
+            <ion-note>What you watched lately counts double. Default: {{ monthsLabel(defaults.moodMonths) }}.</ion-note>
+          </ion-label>
+          @for (months of moodChoices; track months) {
+          <ion-select-option [value]="months">{{ monthsLabel(months) }}</ion-select-option>
+          }
+        </ion-select>
+      </ion-item>
+      <ion-item lines="none">
+        <ion-label class="ion-text-wrap">
+          AniList users' average score
+          <ion-note
+            >It counts, but less than your own taste. Default: {{ weightLabels[defaults.averageScoreWeight]
+            }}.</ion-note
+          >
+        </ion-label>
+      </ion-item>
+      <ion-item>
+        <ion-segment
+          aria-label="AniList users' average score"
+          [value]="s.averageScoreWeight"
+          (ionChange)="setWeight($event.detail.value)"
+        >
+          @for (weight of weightChoices; track weight) {
+          <ion-segment-button [value]="weight"><ion-label>{{ weightLabels[weight] }}</ion-label></ion-segment-button>
+          }
+        </ion-segment>
+      </ion-item>
+    </ion-list>
+
+    <ion-list lines="full" aria-label="What to show">
+      <ion-list-header><h2>What to show</h2></ion-list-header>
+      <ion-item>
+        <ion-toggle [checked]="s.skipRecaps" (ionChange)="setSwitch('skipRecaps', $event.detail.checked)">
+          <ion-label class="ion-text-wrap">
+            Leave out recaps and filler
+            <ion-note
+              >They leave the plan and the episode count, and go to Cleanup. Default: {{ onOff(defaults.skipRecaps)
+              }}.</ion-note
+            >
+          </ion-label>
+        </ion-toggle>
+      </ion-item>
+      <ion-item>
+        <ion-toggle [checked]="s.waitForReleasing" (ionChange)="setSwitch('waitForReleasing', $event.detail.checked)">
+          <ion-label class="ion-text-wrap">
+            Wait for a season that is still airing
+            <ion-note>Unless you watch it week by week. Default: {{ onOff(defaults.waitForReleasing) }}.</ion-note>
+          </ion-label>
+        </ion-toggle>
+      </ion-item>
+    </ion-list>
+
+    <ion-button expand="block" fill="outline" [disabled]="!rules.custom()" (click)="resetAll()">
+      Back to defaults
+    </ion-button>
+    }
+  </section>
+</ion-content>

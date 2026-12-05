@@ -14,6 +14,10 @@ export const routes: Routes = [
     loadComponent: () => import('./features/next/next.page').then((m) => m.NextPage),
   },
   {
+    path: 'settings',
+    loadComponent: () => import('./features/settings/settings.page').then((m) => m.SettingsPage),
+  },
+  {
     path: '',
     redirectTo: 'home',
     pathMatch: 'full',

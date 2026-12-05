@@ -7,7 +7,13 @@ import type { ListEntry } from '../../core/list/anilist-list';
 import { ListService } from '../../core/list/list.service';
 import { ContentMarksService, type ContentMark } from '../../core/next/content-marks.service';
 import { DeferralService } from '../../core/next/deferral.service';
-import { RULESET_VERSION, type Deferral } from '../../core/next/rule-settings';
+import {
+  DEFAULT_RULE_SETTINGS,
+  RULESET_VERSION,
+  type Deferral,
+  type RuleSettings,
+} from '../../core/next/rule-settings';
+import { RuleSettingsService } from '../../core/next/rule-settings.service';
 import { rel, testEntry } from '../../core/next/test-entries';
 
 import { NextPage } from './next.page';
@@ -34,6 +40,12 @@ let deferrals: ReturnType<typeof deferralMock>;
 let alertRole = 'destructive';
 let alertValue: string | undefined;
 let marks: ReturnType<typeof marksMock>;
+let rules: {
+  settings: ReturnType<typeof signal<Readonly<RuleSettings> | null>>;
+  custom: ReturnType<typeof signal<boolean>>;
+  readFailed: ReturnType<typeof signal<boolean>>;
+  retry: ReturnType<typeof vi.fn>;
+};
 
 function marksMock() {
   const saved = signal<ReadonlyMap<number, ContentMark> | null>(new Map());
@@ -70,10 +82,17 @@ function deferralMock(saved: Deferral[] | null) {
 function render(entries: ListEntry[] | null, saved: Deferral[] | null = []): HTMLElement {
   deferrals = deferralMock(saved);
   marks = marksMock();
+  rules = {
+    settings: signal<Readonly<RuleSettings> | null>(DEFAULT_RULE_SETTINGS),
+    custom: signal(false),
+    readFailed: signal(false),
+    retry: vi.fn(),
+  };
   TestBed.configureTestingModule({ providers: [provideRouter([])] });
   TestBed.overrideProvider(ListService, { useValue: { entries: signal(entries) } });
   TestBed.overrideProvider(DeferralService, { useValue: deferrals });
   TestBed.overrideProvider(ContentMarksService, { useValue: marks });
+  TestBed.overrideProvider(RuleSettingsService, { useValue: rules });
   TestBed.overrideProvider(AlertController, {
     useValue: {
       create: async () => ({
@@ -352,6 +371,31 @@ describe('NextPage', () => {
     expect(parts().markError()).toContain('Could not save your mark');
     alertRole = 'destructive';
     alertValue = undefined;
+  });
+
+  it("suggests by the user's rules, and says so under the page (5.6)", () => {
+    // The 2-year rule holds season 2 back; with it off, season 2 is the pick.
+    const thisYear = new Date().getUTCFullYear();
+    const entries = [
+      testEntry({ id: 1, status: 'COMPLETED', score: 9, completed: [thisYear, 1, 1], relations: [rel(2, 'SEQUEL')] }),
+      testEntry({ id: 2, relations: [rel(1, 'PREQUEL')] }),
+    ];
+    const page = render(entries);
+    expect(page.querySelector('.main')).toBeNull();
+    expect(page.querySelector('.credit')?.textContent).not.toContain('your settings');
+    rules.settings.set({ ...DEFAULT_RULE_SETTINGS, sequelGapMonths: 0 });
+    rules.custom.set(true);
+    fixture.detectChanges();
+    expect(page.querySelector('.main h2')?.textContent).toBe('Anime 2');
+    expect(page.querySelector('.credit')?.textContent).toContain(`Rules version ${RULESET_VERSION} · your settings`);
+  });
+
+  it('shows nothing until the rules are read, and opens the Rules page from the header (5.6)', () => {
+    const page = render(jjk());
+    expect(page.querySelector('ion-button[aria-label="Your rules"]')?.getAttribute('routerLink')).toBe('/settings');
+    rules.settings.set(null);
+    fixture.detectChanges();
+    expect(page.querySelector('.main')).toBeNull();
   });
 
   it('says when the saved deferrals could not be read, and reads them again when the page opens', () => {
