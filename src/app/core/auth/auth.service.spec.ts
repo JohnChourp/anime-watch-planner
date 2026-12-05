@@ -2,13 +2,16 @@ import { TestBed } from '@angular/core/testing';
 
 import { AuthPlatform } from './auth-platform';
 import type { PendingSignIn, StoredToken } from './auth-redirect';
-import { AuthService, OFFLINE_MESSAGE } from './auth.service';
+import { AuthService, OFFLINE_MESSAGE, SIGN_OUT_FAILED_MESSAGE, SIGN_OUT_RETRY_MESSAGE } from './auth.service';
 
 class FakePlatform {
   saved: StoredToken | null = null;
   pending: PendingSignIn | null = null;
   launch: string | null = null;
   failRead = false;
+  failDelete = false;
+  failMark = false;
+  markedSession: string | null = null;
   opened: string[] = [];
   closed = 0;
   redirect?: (url: string) => void;
@@ -44,7 +47,22 @@ class FakePlatform {
     this.saved = token;
   }
   async deleteToken() {
+    if (this.failDelete) {
+      throw new Error('keychain');
+    }
     this.saved = null;
+  }
+  async markSignOut(sessionId: string) {
+    if (this.failMark) {
+      throw new Error('disk full');
+    }
+    this.markedSession = sessionId;
+  }
+  async signedOutSession() {
+    return this.markedSession;
+  }
+  async clearSignOut() {
+    this.markedSession = null;
   }
 }
 
@@ -318,5 +336,109 @@ describe('AuthService', () => {
     auth.status.set('signingIn');
     auth.cancelSignIn();
     expect(auth.status()).toBe('signedOut');
+  });
+
+  describe('when the device cannot delete the saved sign-in (task 1amndjnrp4z)', () => {
+    const reopen = () => {
+      const service = TestBed.runInInjectionContext(() => new AuthService());
+      service.useFetch(viewerResponse(200, { data: { Viewer: { id: 7, name: 'Tester' } } }));
+      return service;
+    };
+
+    it('signs out, says so, and does not sign in again on the next start', async () => {
+      platform.saved = { accessToken: 't', sessionId: 's', expiresAt: now + 60_000 };
+      await auth.start(now);
+      platform.failDelete = true;
+      await expect(auth.signOut()).resolves.toBeUndefined();
+      expect(auth.status()).toBe('signedOut');
+      expect(auth.message()).toBe(SIGN_OUT_RETRY_MESSAGE);
+      expect(platform.saved).not.toBeNull();
+      expect(platform.markedSession).toBe('s');
+
+      platform.failDelete = false;
+      const next = reopen();
+      await next.start(now + 1);
+      expect(next.status()).toBe('signedOut');
+      expect(next.accessToken(now + 1)).toBeNull();
+      expect(platform.saved).toBeNull();
+      expect(platform.markedSession).toBeNull();
+    });
+
+    it('marks a legacy sign-in by its derived id and deletes it on the next start', async () => {
+      platform.saved = { accessToken: 'legacy', expiresAt: now + 60_000 };
+      await auth.start(now);
+      platform.failDelete = true;
+      await auth.signOut();
+      expect(platform.markedSession).toEqual(expect.any(String));
+
+      platform.failDelete = false;
+      const next = reopen();
+      await next.start(now + 1);
+      expect(next.status()).toBe('signedOut');
+      expect(platform.saved).toBeNull();
+    });
+
+    it('deletes a legacy sign-in even when its derived id differs from the marker (no crypto.subtle)', async () => {
+      platform.saved = { accessToken: 'legacy', expiresAt: now + 60_000 };
+      platform.markedSession = 'random-id-from-the-last-run';
+      await auth.start(now);
+      expect(auth.status()).toBe('signedOut');
+      expect(platform.saved).toBeNull();
+      expect(platform.markedSession).toBeNull();
+    });
+
+    it('keeps the user signed out while the deletion keeps failing', async () => {
+      platform.saved = { accessToken: 't', sessionId: 's', expiresAt: now + 60_000 };
+      platform.markedSession = 's';
+      platform.failDelete = true;
+      await auth.start(now);
+      expect(auth.status()).toBe('signedOut');
+      expect(auth.accessToken(now)).toBeNull();
+      expect(platform.markedSession).toBe('s');
+    });
+
+    it('asks the user to sign out again when the marker cannot be written either', async () => {
+      platform.saved = { accessToken: 't', sessionId: 's', expiresAt: now + 60_000 };
+      await auth.start(now);
+      platform.failDelete = true;
+      platform.failMark = true;
+      await auth.signOut();
+      expect(auth.status()).toBe('signedOut');
+      expect(auth.message()).toBe(SIGN_OUT_FAILED_MESSAGE);
+    });
+
+    it('keeps the sign-out message when an expired session cannot be deleted', async () => {
+      platform.saved = { accessToken: 't', sessionId: 's', expiresAt: now + 60_000 };
+      await auth.start(now);
+      platform.failDelete = true;
+      platform.failMark = true;
+      await auth.expire();
+      expect(auth.status()).toBe('signedOut');
+      expect(auth.message()).toBe(SIGN_OUT_FAILED_MESSAGE);
+    });
+
+    it('never deletes a newer sign-in, even when the old marker could not be removed', async () => {
+      platform.markedSession = 'old-session';
+      const clear = vi.spyOn(platform, 'clearSignOut').mockRejectedValue(new Error('read-only'));
+      const state = await startSignIn();
+      await auth.handleRedirect(`com.john.animewatchplanner://auth#access_token=new&expires_in=60&state=${state}`, now);
+      expect(auth.status()).toBe('signedIn');
+      const next = reopen();
+      await next.start(now + 1);
+      expect(next.status()).toBe('signedIn');
+      expect(platform.saved?.accessToken).toBe('new');
+      expect(clear).toHaveBeenCalled();
+    });
+
+    it('signs in from a cold-start redirect while the marker of the old sign-in is still there', async () => {
+      platform.saved = { accessToken: 'old', sessionId: 'old-session', expiresAt: now + 60_000 };
+      platform.markedSession = 'old-session';
+      platform.pending = { state: 'abc', startedAt: now };
+      platform.launch = 'com.john.animewatchplanner://auth#access_token=new&expires_in=60&state=abc';
+      await auth.start(now);
+      expect(auth.status()).toBe('signedIn');
+      expect(platform.saved?.accessToken).toBe('new');
+      expect(platform.markedSession).toBeNull();
+    });
   });
 });

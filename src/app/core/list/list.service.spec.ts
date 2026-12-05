@@ -1324,6 +1324,7 @@ describe('ListService with the device session', () => {
       onSignInClosed: async () => undefined,
       launchUrl: async () => null,
       readToken: async () => ({ accessToken: 'local-test-session', sessionId: 'test-session', expiresAt }),
+      signedOutSession: async () => null,
       deleteToken: () =>
         new Promise<void>((resolve) => {
           finishDeletion = resolve;
