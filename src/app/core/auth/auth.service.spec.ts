@@ -2,13 +2,16 @@ import { TestBed } from '@angular/core/testing';
 
 import { AuthPlatform } from './auth-platform';
 import type { PendingSignIn, StoredToken } from './auth-redirect';
-import { AuthService, OFFLINE_MESSAGE } from './auth.service';
+import { AuthService, OFFLINE_MESSAGE, SIGN_OUT_FAILED_MESSAGE, SIGN_OUT_RETRY_MESSAGE } from './auth.service';
 
 class FakePlatform {
   saved: StoredToken | null = null;
   pending: PendingSignIn | null = null;
   launch: string | null = null;
   failRead = false;
+  failDelete = false;
+  failMark = false;
+  signOutMarked = false;
   opened: string[] = [];
   closed = 0;
   redirect?: (url: string) => void;
@@ -44,7 +47,22 @@ class FakePlatform {
     this.saved = token;
   }
   async deleteToken() {
+    if (this.failDelete) {
+      throw new Error('keychain');
+    }
     this.saved = null;
+  }
+  async markSignOut() {
+    if (this.failMark) {
+      throw new Error('disk full');
+    }
+    this.signOutMarked = true;
+  }
+  async signOutPending() {
+    return this.signOutMarked;
+  }
+  async clearSignOut() {
+    this.signOutMarked = false;
   }
 }
 
@@ -86,7 +104,11 @@ describe('AuthService', () => {
     await auth.start(now);
     const firstId = auth.sessionId();
     expect(firstId).toBeTruthy();
-    const reopen = () => TestBed.runInInjectionContext(() => new AuthService());
+    const reopen = () => {
+      const service = TestBed.runInInjectionContext(() => new AuthService());
+      service.useFetch(viewerResponse(200, { data: { Viewer: { id: 7, name: 'Tester' } } }));
+      return service;
+    };
     const offline = reopen();
     offline.useFetch(async () => {
       throw new Error('offline');
@@ -318,5 +340,64 @@ describe('AuthService', () => {
     auth.status.set('signingIn');
     auth.cancelSignIn();
     expect(auth.status()).toBe('signedOut');
+  });
+
+  describe('when the device cannot delete the saved sign-in (task 1amndjnrp4z)', () => {
+    const reopen = () => {
+      const service = TestBed.runInInjectionContext(() => new AuthService());
+      service.useFetch(viewerResponse(200, { data: { Viewer: { id: 7, name: 'Tester' } } }));
+      return service;
+    };
+
+    it('signs out, says so, and does not sign in again on the next start', async () => {
+      platform.saved = { accessToken: 't', sessionId: 's', expiresAt: now + 60_000 };
+      await auth.start(now);
+      platform.failDelete = true;
+      await expect(auth.signOut()).resolves.toBeUndefined();
+      expect(auth.status()).toBe('signedOut');
+      expect(auth.message()).toBe(SIGN_OUT_RETRY_MESSAGE);
+      expect(platform.saved).not.toBeNull();
+      expect(platform.signOutMarked).toBe(true);
+
+      platform.failDelete = false;
+      const next = reopen();
+      await next.start(now + 1);
+      expect(next.status()).toBe('signedOut');
+      expect(next.accessToken(now + 1)).toBeNull();
+      expect(platform.saved).toBeNull();
+      expect(platform.signOutMarked).toBe(false);
+    });
+
+    it('keeps the user signed out while the deletion keeps failing', async () => {
+      platform.saved = { accessToken: 't', sessionId: 's', expiresAt: now + 60_000 };
+      platform.signOutMarked = true;
+      platform.failDelete = true;
+      await auth.start(now);
+      expect(auth.status()).toBe('signedOut');
+      expect(auth.accessToken(now)).toBeNull();
+      expect(platform.signOutMarked).toBe(true);
+    });
+
+    it('asks the user to sign out again when the marker cannot be written either', async () => {
+      platform.saved = { accessToken: 't', sessionId: 's', expiresAt: now + 60_000 };
+      await auth.start(now);
+      platform.failDelete = true;
+      platform.failMark = true;
+      await auth.signOut();
+      expect(auth.status()).toBe('signedOut');
+      expect(auth.message()).toBe(SIGN_OUT_FAILED_MESSAGE);
+    });
+
+    it('a new sign-in removes the marker, so the next start keeps it', async () => {
+      platform.signOutMarked = true;
+      const state = await startSignIn();
+      await auth.handleRedirect(`com.john.animewatchplanner://auth#access_token=new&expires_in=60&state=${state}`, now);
+      expect(auth.status()).toBe('signedIn');
+      expect(platform.signOutMarked).toBe(false);
+      const next = reopen();
+      await next.start(now + 1);
+      expect(next.status()).toBe('signedIn');
+      expect(platform.saved?.accessToken).toBe('new');
+    });
   });
 });

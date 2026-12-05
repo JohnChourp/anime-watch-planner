@@ -11,6 +11,12 @@ export type AuthStatus = 'loading' | 'signedOut' | 'signingIn' | 'signedIn';
 const SIGN_IN_WINDOW_MS = 15 * 60 * 1000;
 /** Shown when "Sign in" is tapped without a network; cleared when the network comes back. */
 export const OFFLINE_MESSAGE = 'You are offline. Check your connection and try again.';
+/** Sign-out could not delete the saved sign-in; a marker makes the next start delete it (task 1amndjnrp4z). */
+export const SIGN_OUT_RETRY_MESSAGE =
+  'Sign-out did not fully finish on this device. The app will try again the next time it opens.';
+/** Neither the saved sign-in nor the marker could be written: say so, so the user can sign out again. */
+export const SIGN_OUT_FAILED_MESSAGE =
+  'Sign-out did not finish on this device. If you are signed in again next time, please sign out again.';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -64,6 +70,14 @@ export class AuthService {
       // Unreadable secure storage (e.g. Android Keystore key reset after a screen-lock change).
       await this.signOut().catch(() => undefined);
       this.message.set('Please sign in again.');
+    }
+    if (saved && (await this.platform.signOutPending())) {
+      // The user signed out, but the token could not be deleted then: never sign in with it, delete it again.
+      saved = null;
+      await this.platform
+        .deleteToken()
+        .then(() => this.platform.clearSignOut())
+        .catch(() => undefined); // Still failing: the marker stays and the next start tries again.
     }
     if (saved && saved.expiresAt <= now) {
       await this.expire();
@@ -151,6 +165,8 @@ export class AuthService {
     const token = { ...result.token, sessionId: crypto.randomUUID() };
     try {
       if (this.deletingToken) await this.deletingToken.catch(() => undefined);
+      // An old sign-out marker would delete this new sign-in at the next start.
+      await this.platform.clearSignOut();
       await this.platform.writeToken(token);
     } catch {
       this.status.set('signedOut');
@@ -171,11 +187,26 @@ export class AuthService {
     this.viewer.set(null);
     this.message.set(null);
     this.status.set('loading');
-    this.deletingToken = this.platform.deleteToken().finally(() => {
-      this.deletingToken = null;
-      if (!this.token()) this.status.set('signedOut');
-    });
+    this.deletingToken = this.platform
+      .deleteToken()
+      .catch(() => this.signOutNotFinished())
+      .finally(() => {
+        this.deletingToken = null;
+        if (!this.token()) this.status.set('signedOut');
+      });
     return this.deletingToken;
+  }
+
+  /**
+   * Deleting the token failed (Keychain or Keystore error). The user still ends signed out, and a marker file makes
+   * the next start delete the token instead of signing in again. Never rejects.
+   */
+  private async signOutNotFinished(): Promise<void> {
+    const marked = await this.platform.markSignOut().then(
+      () => true,
+      () => false,
+    );
+    this.message.set(marked ? SIGN_OUT_RETRY_MESSAGE : SIGN_OUT_FAILED_MESSAGE);
   }
 
   /** Any AniList call that gets a 401 calls this: the user signs in again, with a clear message. */
