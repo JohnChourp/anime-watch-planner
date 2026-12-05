@@ -71,13 +71,22 @@ export class AuthService {
       await this.signOut().catch(() => undefined);
       this.message.set('Please sign in again.');
     }
-    if (saved && (await this.platform.signOutPending())) {
-      // The user signed out, but the token could not be deleted then: never sign in with it, delete it again.
-      saved = null;
-      await this.platform
-        .deleteToken()
-        .then(() => this.platform.clearSignOut())
-        .catch(() => undefined); // Still failing: the marker stays and the next start tries again.
+    const signedOut = saved ? await this.platform.signedOutSession() : null;
+    if (saved && signedOut) {
+      if (!saved.sessionId) {
+        // A stable, local-only cache identifier. Never replace a valid legacy Keychain item during migration.
+        saved = { ...saved, sessionId: await legacySessionId(saved.accessToken) };
+      }
+      if (saved.sessionId === signedOut) {
+        // The user signed out of this sign-in, but its token could not be deleted then: never use it, delete it again.
+        saved = null;
+        await this.platform
+          .deleteToken()
+          .then(() => this.platform.clearSignOut())
+          .catch(() => undefined); // Still failing: the marker stays and the next start tries again.
+      } else {
+        await this.platform.clearSignOut().catch(() => undefined); // From an older sign-in: no longer needed.
+      }
     }
     if (saved && saved.expiresAt <= now) {
       await this.expire();
@@ -165,8 +174,6 @@ export class AuthService {
     const token = { ...result.token, sessionId: crypto.randomUUID() };
     try {
       if (this.deletingToken) await this.deletingToken.catch(() => undefined);
-      // An old sign-out marker would delete this new sign-in at the next start.
-      await this.platform.clearSignOut();
       await this.platform.writeToken(token);
     } catch {
       this.status.set('signedOut');
@@ -183,13 +190,14 @@ export class AuthService {
   /** Signs out on this device: forgets the token. ListService sees the status change and deletes the saved list. */
   async signOut(): Promise<void> {
     if (this.deletingToken) return this.deletingToken;
+    const sessionId = this.token()?.sessionId;
     this.token.set(null);
     this.viewer.set(null);
     this.message.set(null);
     this.status.set('loading');
     this.deletingToken = this.platform
       .deleteToken()
-      .catch(() => this.signOutNotFinished())
+      .catch(() => this.signOutNotFinished(sessionId))
       .finally(() => {
         this.deletingToken = null;
         if (!this.token()) this.status.set('signedOut');
@@ -198,11 +206,12 @@ export class AuthService {
   }
 
   /**
-   * Deleting the token failed (Keychain or Keystore error). The user still ends signed out, and a marker file makes
-   * the next start delete the token instead of signing in again. Never rejects.
+   * Deleting the token failed (Keychain or Keystore error). The user still ends signed out, and a marker file with the
+   * session id makes the next start delete that token instead of signing in again. Never rejects.
    */
-  private async signOutNotFinished(): Promise<void> {
-    const marked = await this.platform.markSignOut().then(
+  private async signOutNotFinished(sessionId: string | undefined): Promise<void> {
+    if (!sessionId) return; // Nothing was signed in on this device.
+    const marked = await this.platform.markSignOut(sessionId).then(
       () => true,
       () => false,
     );
@@ -212,7 +221,10 @@ export class AuthService {
   /** Any AniList call that gets a 401 calls this: the user signs in again, with a clear message. */
   async expire(): Promise<void> {
     await this.signOut().catch(() => undefined);
-    if (this.status() === 'signedOut') this.message.set('Your AniList session has ended. Please sign in again.');
+    // A message from the sign-out itself (the token could not be deleted) matters more, so it is kept.
+    if (this.status() === 'signedOut' && !this.message()) {
+      this.message.set('Your AniList session has ended. Please sign in again.');
+    }
   }
 
   /** Asks AniList who is signed in; the list refresh calls it again when the first try was offline. */

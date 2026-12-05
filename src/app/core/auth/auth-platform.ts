@@ -8,7 +8,10 @@ import type { PendingSignIn, StoredToken } from './auth-redirect';
 
 const TOKEN_KEY = 'anilist.token';
 const PENDING_KEY = 'anilist.pending';
-/** "The user signed out, but the token could not be deleted then": the next start deletes it instead of signing in. */
+/**
+ * "The user signed out of this sign-in, but its token could not be deleted then": holds that sign-in's session id, so
+ * the next start deletes that token instead of signing in. A newer sign-in has another id and is never touched.
+ */
 const SIGN_OUT_FILE = 'anilist.sign-out-pending';
 /** App-private files with no cloud backup, as the saved list. */
 const DIR = Directory.LibraryNoCloud;
@@ -63,27 +66,29 @@ export class AuthPlatform {
     await SecureStorage.remove(TOKEN_KEY, false);
   }
 
-  async markSignOut(): Promise<void> {
+  /** Remembers which sign-in the user signed out of, so the next start deletes exactly that one. */
+  async markSignOut(sessionId: string): Promise<void> {
     await Filesystem.writeFile({
       path: SIGN_OUT_FILE,
       directory: DIR,
-      data: '1',
+      data: sessionId,
       encoding: Encoding.UTF8,
       recursive: true,
     });
   }
 
-  async signOutPending(): Promise<boolean> {
+  /** The sign-in the user signed out of when its token could not be deleted, or null. */
+  async signedOutSession(): Promise<string | null> {
     try {
-      const { files } = await Filesystem.readdir({ path: '', directory: DIR });
-      return files.some((file) => file.name === SIGN_OUT_FILE);
+      const file = await Filesystem.readFile({ path: SIGN_OUT_FILE, directory: DIR, encoding: Encoding.UTF8 });
+      return String(file.data) || null;
     } catch {
-      return false; // No folder yet (iOS before the first file): no marker either.
+      return null; // No marker (the usual case), or an unreadable one.
     }
   }
 
   async clearSignOut(): Promise<void> {
-    if (await this.signOutPending()) await Filesystem.deleteFile({ path: SIGN_OUT_FILE, directory: DIR });
+    await Filesystem.deleteFile({ path: SIGN_OUT_FILE, directory: DIR });
   }
 
   /** Kept in secure storage, not memory, so it survives Android killing the app during sign-in. */
