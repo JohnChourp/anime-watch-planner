@@ -251,6 +251,30 @@ describe('NextPage', () => {
     expect(parts().canSave()).toBe(true);
   });
 
+  it('does not count a piece marked filler as one still to watch, and counts it again once unmarked (review of #19)', async () => {
+    const entries = [...jjk(), testEntry({ id: 4, format: 'OVA', episodes: 2, relations: [rel(3, 'PREQUEL', 2026)] })];
+    render(entries);
+    parts().openEditor(entries[3], 1);
+    parts().setDay('2099-01-01');
+    parts().toggleSkip(3); // season 3; the OVA is still to watch
+    expect(parts().skipsAll()).toBe(false);
+    alertRole = 'confirm';
+    alertValue = 'filler';
+    await parts().changeRole({ mediaId: 4, title: 'Anime 4', role: 'main', marked: false });
+    expect(parts().skipsAll()).toBe(true); // the plan leaves the filler OVA out, so nothing would be held
+    alertValue = 'anilist';
+    await parts().changeRole({ mediaId: 4, title: 'Anime 4', role: 'filler', marked: true });
+    expect(parts().skipsAll()).toBe(false);
+    alertRole = 'destructive';
+    alertValue = undefined;
+  });
+
+  it('tags a one-piece pick next to its badge, where there is no watch order (review of #19)', () => {
+    const page = render([testEntry({ id: 2, format: 'MOVIE', episodes: 1 })]);
+    expect(page.querySelector('.plan')).toBeNull();
+    expect(page.querySelector('.main .role')?.textContent?.trim()).toBe('Uncertain');
+  });
+
   it('does not count a piece that is not out yet as one still to watch: it goes to Coming, with no Edit', () => {
     const entries = [
       ...jjk(),

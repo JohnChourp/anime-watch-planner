@@ -61,12 +61,18 @@ interface EditorPiece {
   role: ContentRole | null;
   marked: boolean;
   /** In the list, not finished or dropped, and out in full: a piece the engine would hold in Waiting or suggest. A piece
-   * not out yet or still airing goes to Coming or Airing weekly instead, where there is no Edit (AV-1, AV-2). */
+   * not out yet or still airing goes to Coming or Airing weekly instead, where there is no Edit (AV-1, AV-2). A recap or
+   * filler is left out of the plan (CT-1), so it never counts (review of #19). */
   open: boolean;
+  /** Open by its list status alone, whatever its role: `open` again when a mark gives it back to the plan. */
+  listedOpen: boolean;
   skip: boolean;
 }
 
 const OPEN_STATUSES = new Set(['CURRENT', 'PLANNING', 'PAUSED']);
+/** CT-1: a piece the plan leaves out is never one still to watch (review of #19). */
+const leftOutRole = (role: ContentRole | null) =>
+  DEFAULT_RULE_SETTINGS.skipRecaps && (role === 'recap' || role === 'filler');
 const NOT_OUT = new Set(['NOT_YET_RELEASED', 'RELEASING']);
 
 /** The deferral sheet (task 5.7) of one franchise. */
@@ -163,6 +169,7 @@ export class NextPage {
     this.today.set(new Date());
     this.deferralService.retry();
     this.marksService.retry();
+    this.markError.set(null);
   }
 
   /** "Recap, not needed (AniList calls it a summary or compilation)", or "(you marked it filler)". */
@@ -213,7 +220,7 @@ export class NextPage {
           editor && {
             ...editor,
             pieces: editor.pieces.map((p) =>
-              p.mediaId === piece.mediaId ? { ...p, role: mark ?? this.anilistRole(p.mediaId), marked: !!mark } : p,
+              p.mediaId === piece.mediaId ? this.remarked(p, mark ?? this.anilistRole(p.mediaId), !!mark) : p,
             ),
           },
       );
@@ -266,16 +273,22 @@ export class NextPage {
       mediaId: latest?.mediaId ?? entry.media.id,
       title: this.title(entry),
       day: latest ? latest.notBefore.toISOString().slice(0, 10) : '',
-      pieces: items.map((item) => ({
-        mediaId: item.mediaId,
-        title: this.pieceTitle(item),
-        format: item.format,
-        missing: !item.entry,
-        role: marks.get(item.mediaId) ?? item.role,
-        marked: marks.has(item.mediaId),
-        open: !!item.entry && OPEN_STATUSES.has(item.entry.status) && !NOT_OUT.has(item.entry.media.status ?? ''),
-        skip: skip.has(item.mediaId),
-      })),
+      pieces: items.map((item) => {
+        const role = marks.get(item.mediaId) ?? item.role;
+        const listed =
+          !!item.entry && OPEN_STATUSES.has(item.entry.status) && !NOT_OUT.has(item.entry.media.status ?? '');
+        return {
+          mediaId: item.mediaId,
+          title: this.pieceTitle(item),
+          format: item.format,
+          missing: !item.entry,
+          role,
+          marked: marks.has(item.mediaId),
+          listedOpen: listed,
+          open: listed && !leftOutRole(role),
+          skip: skip.has(item.mediaId),
+        };
+      }),
     });
   }
 
@@ -359,6 +372,11 @@ export class NextPage {
       this.saving.set(false);
       this.message.set('Could not save on this device. Try again.');
     }
+  }
+
+  /** A sheet piece with its new role: a recap or filler is no longer one still to watch, and back again. */
+  private remarked(piece: EditorPiece, role: ContentRole | null, marked: boolean): EditorPiece {
+    return { ...piece, role, marked, open: piece.listedOpen && !leftOutRole(role) };
   }
 
   private anilistRole(mediaId: number): ContentRole | null {

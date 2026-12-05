@@ -33,6 +33,17 @@
         <div>
           <h2>{{ title(main.entry) }}</h2>
           <span class="badge">{{ kindLabels[main.kind] }}</span>
+          @if (view.watchOrder.length === 1 && view.watchOrder[0].role; as role) {
+          <button
+            type="button"
+            class="role"
+            [class.marked]="view.watchOrder[0].marked"
+            [attr.aria-label]="roleAction(planPiece(view.watchOrder[0]))"
+            (click)="changeRole(planPiece(view.watchOrder[0]))"
+          >
+            {{ roleLabels[role] }}
+          </button>
+          }
         </div>
       </div>
       <ul class="reasons" aria-label="Why">

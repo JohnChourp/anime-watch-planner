@@ -16,7 +16,14 @@ const entry = (
   id: number,
   title: string,
   status: string,
-  extra: { score?: number; completedAt?: object; genres?: string[]; episodes?: number; relations?: object[] } = {},
+  extra: {
+    score?: number;
+    completedAt?: object;
+    genres?: string[];
+    episodes?: number;
+    relations?: object[];
+    format?: string;
+  } = {},
 ) => ({
   id: id * 100,
   status,
@@ -28,7 +35,7 @@ const entry = (
   completedAt: extra.completedAt ?? null,
   media: {
     id,
-    format: 'TV',
+    format: extra.format ?? 'TV',
     episodes: extra.episodes ?? 12,
     status: 'FINISHED',
     season: 'FALL',
@@ -153,4 +160,47 @@ test('defers a suggestion from More suggestions (5.7)', async ({ page }) => {
   const waiting = page.getByRole('list', { name: 'Waiting' });
   await expect(waiting).toContainText(name);
   await expect(waiting).toContainText('Opens 1 Jan 2099 · deferred');
+});
+
+test('marks a side story filler: it leaves the plan for Cleanup, stays after a reload, and goes back (5.9)', async ({
+  page,
+}) => {
+  const ova = {
+    ...sequel('SIDE_STORY', 2, 'Extra OVA'),
+    node: { ...sequel('SIDE_STORY', 2, 'Extra OVA').node, format: 'OVA' },
+  };
+  const entries = [
+    entry(1, 'Main Show', 'PLANNING', { relations: [ova] }),
+    entry(2, 'Extra OVA', 'PLANNING', { format: 'OVA', episodes: 2 }),
+  ];
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    const { query } = route.request().postDataJSON();
+    if (query.includes('Viewer')) return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
+    return route.fulfill({
+      json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries }] } } },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'What to watch next' }).click();
+  const main = page.getByRole('article', { name: 'Main pick' });
+  await expect(main).toContainText('14 episodes');
+  await main.getByRole('button', { name: 'Extra OVA: Side story, from AniList. Change' }).click();
+  const picker = page.getByRole('alertdialog');
+  await picker.getByRole('radio', { name: 'Filler' }).click();
+  await picker.getByRole('button', { name: 'Save' }).click();
+
+  const cleanup = page.getByRole('list', { name: 'Cleanup' });
+  const openCleanup = () => page.getByRole('heading', { name: /Cleanup/ }).click();
+  await expect(main).toContainText('12 episodes');
+  await openCleanup();
+  await expect(cleanup).toContainText('Filler, not needed (you marked it filler)');
+  await page.reload();
+  await openCleanup();
+  await expect(cleanup).toContainText('Filler, not needed (you marked it filler)');
+
+  await cleanup.getByRole('button', { name: 'Extra OVA: Filler, your mark. Change' }).click();
+  await picker.getByRole('radio', { name: "AniList's (no mark)" }).click();
+  await picker.getByRole('button', { name: 'Save' }).click();
+  await expect(cleanup).toBeHidden();
+  await expect(main.getByRole('button', { name: 'Extra OVA: Side story, from AniList. Change' })).toBeVisible();
 });

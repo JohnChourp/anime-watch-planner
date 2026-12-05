@@ -6,14 +6,19 @@ import { AlertController } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth/auth.service';
 import { ListService } from '../../core/list/list.service';
+import { ContentMarksService } from '../../core/next/content-marks.service';
 
 import { HomePage, updatedLabel } from './home.page';
+
+/** The user's content marks (task 5.9) the List page reads; empty unless a test sets some. */
+const marks = signal<ReadonlyMap<number, string> | null>(new Map());
 
 describe('HomePage', () => {
   let component: HomePage;
   let fixture: ComponentFixture<HomePage>;
 
   beforeEach(async () => {
+    TestBed.overrideProvider(ContentMarksService, { useValue: { marks } });
     fixture = TestBed.createComponent(HomePage);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -44,6 +49,7 @@ describe('HomePage list summary', () => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     TestBed.overrideProvider(ListService, { useValue: list });
     TestBed.overrideProvider(AuthService, { useValue: auth });
+    TestBed.overrideProvider(ContentMarksService, { useValue: { marks } });
     const fixture = TestBed.createComponent(HomePage);
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('.summary')?.textContent).toContain(
@@ -64,6 +70,7 @@ describe('HomePage sign out (G4)', () => {
     const alerts = { create: vi.fn(async () => alert) };
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     TestBed.overrideProvider(AuthService, { useValue: auth });
+    TestBed.overrideProvider(ContentMarksService, { useValue: { marks } });
     TestBed.overrideProvider(AlertController, { useValue: alerts });
     const fixture = TestBed.createComponent(HomePage);
     const signOut = () => (fixture.componentInstance as unknown as { signOut(): Promise<void> }).signOut();
@@ -76,7 +83,7 @@ describe('HomePage sign out (G4)', () => {
     expect(alerts.create).toHaveBeenCalledWith(
       expect.objectContaining({
         header: 'Sign out?',
-        message: expect.stringContaining('Your deferrals stay on this device.'),
+        message: expect.stringContaining('Your deferrals and marks stay on this device.'),
         backdropDismiss: false,
       }),
     );
@@ -124,6 +131,7 @@ describe('HomePage names (G4)', () => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     TestBed.overrideProvider(ListService, { useValue: list });
     TestBed.overrideProvider(AuthService, { useValue: auth });
+    TestBed.overrideProvider(ContentMarksService, { useValue: { marks } });
     return TestBed.createComponent(HomePage).componentInstance as unknown as {
       signedInTitle(): string;
       groups(): { title: string; cards: { title: string }[]; missing: string[] }[];
@@ -162,6 +170,31 @@ describe('HomePage names (G4)', () => {
     expect(franchise.cards.map((card) => card.title)).toEqual(['Sousou no Frieren', 'Frieren 2']);
     expect(franchise.missing).toEqual(['Frieren 3 (TV)']);
     expect(solo.cards[0].title).toBe('Solo EN');
+  });
+
+  it("names recaps and filler by the user's marks over AniList (5.9, review of #19)", () => {
+    const page = setUp(
+      [
+        { id: 1, status: 'CURRENT', media: media(1, 'One EN', 'One', [link('SUMMARY', 2, 'Recap EN', 'Recap')]) },
+        { id: 3, status: 'CURRENT', media: media(3, 'Three EN', 'Three', [link('SEQUEL', 1, 'One EN', 'One')]) },
+      ],
+      { id: 7, name: 'me' },
+      null,
+    ) as unknown as { groups(): { cards: { order: string }[]; missing: string[] }[] };
+    expect(page.groups()[0].missing).toEqual(['Recap EN (TV, recap)']);
+    marks.set(
+      new Map([
+        [2, 'main'],
+        [1, 'filler'],
+      ]),
+    );
+    try {
+      const [group] = page.groups();
+      expect(group.missing).toEqual(['Recap EN (TV)']);
+      expect(group.cards.map((card) => card.order)).toEqual(['#1 of 3', '#2 of 3 · Filler']);
+    } finally {
+      marks.set(new Map());
+    }
   });
 
   it('keeps English for a franchise whose pieces all have one', () => {
