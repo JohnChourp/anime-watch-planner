@@ -5,8 +5,9 @@ import { AlertController } from '@ionic/angular';
 
 import type { ListEntry } from '../../core/list/anilist-list';
 import { ListService } from '../../core/list/list.service';
+import { ContentMarksService, type ContentMark } from '../../core/next/content-marks.service';
 import { DeferralService } from '../../core/next/deferral.service';
-import type { Deferral } from '../../core/next/rule-settings';
+import { RULESET_VERSION, type Deferral } from '../../core/next/rule-settings';
 import { rel, testEntry } from '../../core/next/test-entries';
 
 import { NextPage } from './next.page';
@@ -22,6 +23,8 @@ interface PageParts {
   setDay(day: string): void;
   move(index: number, step: -1 | 1): void;
   toggleSkip(index: number): void;
+  changeRole(piece: { mediaId: number; title: string; role: string | null; marked: boolean }): Promise<void>;
+  markError(): string | null;
   save(): Promise<void>;
   remove(): Promise<void>;
 }
@@ -29,6 +32,25 @@ interface PageParts {
 let fixture: ComponentFixture<NextPage>;
 let deferrals: ReturnType<typeof deferralMock>;
 let alertRole = 'destructive';
+let alertValue: string | undefined;
+let marks: ReturnType<typeof marksMock>;
+
+function marksMock() {
+  const saved = signal<ReadonlyMap<number, ContentMark> | null>(new Map());
+  return {
+    marks: saved,
+    readFailed: signal(false),
+    retry: vi.fn(),
+    set: vi.fn(async (mediaId: number, mark: ContentMark | null) =>
+      saved.update((all) => {
+        const next = new Map(all);
+        if (mark) next.set(mediaId, mark);
+        else next.delete(mediaId);
+        return next;
+      }),
+    ),
+  };
+}
 
 function deferralMock(saved: Deferral[] | null) {
   const list = signal<readonly Deferral[] | null>(saved);
@@ -47,12 +69,17 @@ function deferralMock(saved: Deferral[] | null) {
 
 function render(entries: ListEntry[] | null, saved: Deferral[] | null = []): HTMLElement {
   deferrals = deferralMock(saved);
+  marks = marksMock();
   TestBed.configureTestingModule({ providers: [provideRouter([])] });
   TestBed.overrideProvider(ListService, { useValue: { entries: signal(entries) } });
   TestBed.overrideProvider(DeferralService, { useValue: deferrals });
+  TestBed.overrideProvider(ContentMarksService, { useValue: marks });
   TestBed.overrideProvider(AlertController, {
     useValue: {
-      create: async () => ({ present: async () => undefined, onDidDismiss: async () => ({ role: alertRole }) }),
+      create: async () => ({
+        present: async () => undefined,
+        onDidDismiss: async () => ({ role: alertRole, data: { values: alertValue } }),
+      }),
     },
   });
   fixture = TestBed.createComponent(NextPage);
@@ -97,7 +124,10 @@ describe('NextPage', () => {
     expect(page.querySelector('[aria-label="Airing weekly"]')?.textContent).toContain('On episode 40');
     expect(page.querySelector('[aria-label="Coming"]')?.textContent).toContain('Not released yet');
     expect(page.querySelector('[aria-label="Cleanup"]')?.textContent).toContain('Anime 5');
-    expect(page.querySelector('.credit')?.textContent).toContain('Rules version 3');
+    expect(page.querySelector('[aria-label="Cleanup"]')?.textContent).toContain(
+      'Recap, not needed (AniList calls it a summary or compilation)',
+    );
+    expect(page.querySelector('.credit')?.textContent).toContain(`Rules version ${RULESET_VERSION}`);
   });
 
   it('only counts the missing pieces after the pick, without a one-line watch order', () => {
@@ -221,6 +251,30 @@ describe('NextPage', () => {
     expect(parts().canSave()).toBe(true);
   });
 
+  it('does not count a piece marked filler as one still to watch, and counts it again once unmarked (review of #19)', async () => {
+    const entries = [...jjk(), testEntry({ id: 4, format: 'OVA', episodes: 2, relations: [rel(3, 'PREQUEL', 2026)] })];
+    render(entries);
+    parts().openEditor(entries[3], 1);
+    parts().setDay('2099-01-01');
+    parts().toggleSkip(3); // season 3; the OVA is still to watch
+    expect(parts().skipsAll()).toBe(false);
+    alertRole = 'confirm';
+    alertValue = 'filler';
+    await parts().changeRole({ mediaId: 4, title: 'Anime 4', role: 'main', marked: false });
+    expect(parts().skipsAll()).toBe(true); // the plan leaves the filler OVA out, so nothing would be held
+    alertValue = 'anilist';
+    await parts().changeRole({ mediaId: 4, title: 'Anime 4', role: 'filler', marked: true });
+    expect(parts().skipsAll()).toBe(false);
+    alertRole = 'destructive';
+    alertValue = undefined;
+  });
+
+  it('tags a one-piece pick next to its badge, where there is no watch order (review of #19)', () => {
+    const page = render([testEntry({ id: 2, format: 'MOVIE', episodes: 1 })]);
+    expect(page.querySelector('.plan')).toBeNull();
+    expect(page.querySelector('.main .role')?.textContent?.trim()).toBe('Uncertain');
+  });
+
   it('does not count a piece that is not out yet as one still to watch: it goes to Coming, with no Edit', () => {
     const entries = [
       ...jjk(),
@@ -245,6 +299,59 @@ describe('NextPage', () => {
     expect(parts().editor()).toBeNull();
     parts().openEditor(jjk()[3], 1);
     expect(parts().editor()).not.toBeNull();
+  });
+
+  it('tags movies and OVAs in the watch order with their role from AniList, and TV seasons not (5.9)', () => {
+    const page = render([
+      testEntry({ id: 1, relations: [rel(2, 'SIDE_STORY'), rel(3, 'SEQUEL', 2021)] }),
+      testEntry({ id: 2, format: 'OVA', episodes: 2 }),
+      testEntry({ id: 3, year: 2021, format: 'MOVIE', episodes: 1, relations: [rel(1, 'PREQUEL')] }),
+    ]);
+    const tags = [...page.querySelectorAll('.plan .role')].map((tag) => tag.textContent?.trim());
+    expect(tags).toEqual(['Side story', 'Main story']);
+    expect(page.querySelector('.plan .role')?.getAttribute('aria-label')).toBe(
+      'Anime 2: Side story, from AniList. Change',
+    );
+  });
+
+  it("marks a piece filler: it leaves the plan for Cleanup, says why, and goes back to AniList's role (5.9)", async () => {
+    const entries = [
+      testEntry({ id: 1, relations: [rel(2, 'SIDE_STORY')] }),
+      testEntry({ id: 2, format: 'OVA', episodes: 2 }),
+    ];
+    const page = render(entries);
+    const ova = { mediaId: 2, title: 'Anime 2', role: 'side', marked: false };
+    alertRole = 'confirm';
+    alertValue = 'filler';
+    await parts().changeRole(ova);
+    fixture.detectChanges();
+    expect(marks.set).toHaveBeenCalledWith(2, 'filler');
+    expect(page.querySelector('.plan')).toBeNull();
+    const cleanup = page.querySelector('[aria-label="Cleanup"]');
+    expect(cleanup?.textContent).toContain('Filler, not needed (you marked it filler)');
+
+    alertValue = 'anilist';
+    await parts().changeRole({ ...ova, role: 'filler', marked: true });
+    fixture.detectChanges();
+    expect(marks.set).toHaveBeenLastCalledWith(2, null);
+    expect(page.querySelector('[aria-label="Cleanup"]')).toBeNull();
+    alertRole = 'destructive';
+    alertValue = undefined;
+  });
+
+  it('changes nothing on Cancel, and says so when the mark cannot be saved (5.9)', async () => {
+    render([testEntry({ id: 1, relations: [rel(2, 'SIDE_STORY')] }), testEntry({ id: 2, format: 'OVA' })]);
+    const ova = { mediaId: 2, title: 'Anime 2', role: 'side', marked: false };
+    alertRole = 'cancel';
+    alertValue = 'filler';
+    await parts().changeRole(ova);
+    expect(marks.set).not.toHaveBeenCalled();
+    alertRole = 'confirm';
+    marks.set.mockRejectedValueOnce(new Error('Disk full'));
+    await parts().changeRole(ova);
+    expect(parts().markError()).toContain('Could not save your mark');
+    alertRole = 'destructive';
+    alertValue = undefined;
   });
 
   it('says when the saved deferrals could not be read, and reads them again when the page opens', () => {

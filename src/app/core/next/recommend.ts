@@ -1,5 +1,5 @@
 import type { ListEntry } from '../list/anilist-list';
-import { groupFranchises, type Franchise, type FranchiseItem } from '../list/franchise';
+import { groupFranchises, type ContentRole, type Franchise, type FranchiseItem } from '../list/franchise';
 
 import { AVERAGE_SCORE_SHARE, RULESET_VERSION, type Deferral, type RuleSettings } from './rule-settings';
 import { addMonths, analyseTaste, tasteFit, toDate, type TasteMatch, type TasteProfile } from './taste';
@@ -16,6 +16,10 @@ export interface PlanPiece {
   rewatch: boolean;
   /** Not in the user's list (FR-6 flags it). */
   missing: boolean;
+  /** What the piece is to the franchise: the user's mark, else AniList's role (task 5.9); null for a TV season. */
+  role: ContentRole | null;
+  /** The role is the user's mark, not AniList's. */
+  marked: boolean;
 }
 
 export interface Suggestion {
@@ -59,6 +63,13 @@ export interface WaitingItem {
   lastCompletedEstimated: boolean;
 }
 
+/** A list entry the plan leaves out (CT-1, task 5.9): AniList calls it a recap, or the user marked it. */
+export interface LeftOutItem {
+  entry: ListEntry;
+  role: 'recap' | 'filler';
+  marked: boolean;
+}
+
 export interface ComingItem {
   entry: ListEntry;
   /** AV-1: not released yet; AV-2: still airing. */
@@ -75,14 +86,18 @@ export interface Recommendations {
   coming: ComingItem[];
   /** Still airing and watched week by week (AV-2): listed apart, never the main pick (G5 comparison, 2026-12-05). */
   airing: ListEntry[];
-  /** Recaps left out (CT-1); the cleanup list (5.2) shows them. */
-  skippedRecaps: ListEntry[];
+  /** Recaps and filler left out (CT-1, task 5.9); the cleanup list (5.2) shows them. */
+  leftOut: LeftOutItem[];
   taste: TasteProfile;
 }
 
 /** IN-1: only entries the user has not finished or dropped. */
 const CANDIDATE_STATUSES = new Set(['CURRENT', 'PLANNING', 'PAUSED']);
 const WATCHED_STATUSES = new Set(['COMPLETED', 'REPEATING']);
+
+/** CT-1 (task 5.9): with the setting on, a recap or filler never goes in a plan or a suggestion. */
+const leftOut = (item: FranchiseItem, settings: RuleSettings) =>
+  settings.skipRecaps && (item.role === 'recap' || item.role === 'filler');
 
 /**
  * The suggestion rules (task 5.1, catalog RECOMMENDATION-RULES.md, decided at G5) over the user's own list, on the
@@ -93,6 +108,7 @@ export function recommend(
   now: Date,
   settings: RuleSettings,
   deferrals: readonly Deferral[] = [],
+  marks: ReadonlyMap<number, ContentRole> = new Map(),
 ): Recommendations {
   const taste = analyseTaste(entries, now, settings);
   const episodesOf = knownEpisodes(entries);
@@ -102,11 +118,19 @@ export function recommend(
     waiting: [],
     coming: [],
     airing: [],
-    skippedRecaps: [],
+    leftOut: [],
     taste,
   };
 
-  for (const grouped of groupFranchises(entries)) {
+  for (const found of groupFranchises(entries)) {
+    // Γ of 5.9: the user's mark beats AniList's role everywhere.
+    const grouped: Franchise = {
+      key: found.key,
+      items: found.items.map((item) => {
+        const mark = marks.get(item.mediaId);
+        return mark ? { ...item, role: mark, marked: true } : item;
+      }),
+    };
     // DF-1: with several deferrals on one franchise, the latest date holds, with its order and skipped pieces.
     const deferral = deferrals
       .filter((d) => grouped.items.some((item) => item.mediaId === d.mediaId))
@@ -126,9 +150,10 @@ export function recommend(
     for (const item of items) {
       const entry = item.entry;
       if (!entry || !CANDIDATE_STATUSES.has(entry.status)) continue;
-      // CT-1: recaps are left out and listed for cleanup. Only AniList's SUMMARY counts (G5, decision 2).
-      if (settings.skipRecaps && item.recap) {
-        result.skippedRecaps.push(entry);
+      // CT-1: recaps and filler are left out and listed for cleanup: AniList's summaries and compilations, and
+      // what the user marked (G5, decision 2; task 5.9).
+      if (leftOut(item, settings)) {
+        result.leftOut.push({ entry, role: item.role as LeftOutItem['role'], marked: !!item.marked });
         continue;
       }
       const watching = isWatching(entry, settings);
@@ -275,7 +300,7 @@ export function arrangeFranchise(items: readonly FranchiseItem[], deferral?: Def
 
 /**
  * FR-6 and FR-1: the pieces to watch in order. A rewatch starts from the first piece; otherwise the plan starts at
- * the suggested piece. Finished pieces after it are skipped, recaps too (CT-1); missing ones are flagged.
+ * the suggested piece. Finished pieces after it are skipped, recaps and filler too (CT-1); missing ones are flagged.
  */
 function planFor(
   franchise: Franchise,
@@ -289,7 +314,7 @@ function planFor(
   const open = new Set(available.map((item) => item.mediaId));
   for (const item of franchise.items) {
     const before = item.position < start.position;
-    if (item.recap && settings.skipRecaps) continue;
+    if (leftOut(item, settings)) continue;
     if (item.mediaId === start.mediaId) {
       plan.push(piece(item, episodesOf, false));
       if (!settings.wholeFranchise) break;
@@ -314,6 +339,8 @@ function piece(item: FranchiseItem, episodesOf: Map<number, number | null>, rewa
     episodes: item.entry ? item.entry.media.episodes : (episodesOf.get(item.mediaId) ?? null),
     rewatch,
     missing: !item.entry,
+    role: item.role,
+    marked: !!item.marked,
   };
 }
 

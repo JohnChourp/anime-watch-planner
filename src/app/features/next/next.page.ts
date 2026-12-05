@@ -12,11 +12,18 @@ import {
 } from '@ionic/angular';
 
 import type { ListEntry } from '../../core/list/anilist-list';
-import { groupFranchises, type Franchise } from '../../core/list/franchise';
+import { groupFranchises, type ContentRole, type Franchise } from '../../core/list/franchise';
 import { ListService } from '../../core/list/list.service';
+import { ContentMarksService, type ContentMark } from '../../core/next/content-marks.service';
 import { DeferralService, fromDay } from '../../core/next/deferral.service';
 import { buildNextView, dayLabel, lengthLabel, MOOD_LABELS, titleLabels } from '../../core/next/next-view';
-import { arrangeFranchise, recommend, type PlanPiece, type Suggestion } from '../../core/next/recommend';
+import {
+  arrangeFranchise,
+  recommend,
+  type LeftOutItem,
+  type PlanPiece,
+  type Suggestion,
+} from '../../core/next/recommend';
 import { DEFAULT_RULE_SETTINGS, type Deferral } from '../../core/next/rule-settings';
 
 const KIND_LABELS: Record<Suggestion['kind'], string> = {
@@ -25,19 +32,47 @@ const KIND_LABELS: Record<Suggestion['kind'], string> = {
   rewatch: 'Rewatch + new',
 };
 
+/** Content roles (task 5.9) as the page names them. */
+const ROLE_LABELS: Record<ContentRole, string> = {
+  main: 'Main story',
+  side: 'Side story',
+  recap: 'Recap',
+  filler: 'Filler',
+  uncertain: 'Uncertain',
+};
+const MARK_CHOICES: readonly ContentMark[] = ['main', 'side', 'recap', 'filler'];
+/** The picker's value that gives a piece back to AniList. */
+const ANILIST = 'anilist';
+
+/** A piece whose role can be shown and changed: a movie, OVA, special, or anything the user marked. */
+interface RolePiece {
+  mediaId: number;
+  title: string;
+  role: ContentRole | null;
+  marked: boolean;
+}
+
 /** One piece in the deferral sheet: its place in the user's order, and whether the plan skips it. */
 interface EditorPiece {
   mediaId: number;
   title: string;
   format: string | null;
   missing: boolean;
+  role: ContentRole | null;
+  marked: boolean;
   /** In the list, not finished or dropped, and out in full: a piece the engine would hold in Waiting or suggest. A piece
-   * not out yet or still airing goes to Coming or Airing weekly instead, where there is no Edit (AV-1, AV-2). */
+   * not out yet or still airing goes to Coming or Airing weekly instead, where there is no Edit (AV-1, AV-2). A recap or
+   * filler is left out of the plan (CT-1), so it never counts (review of #19). */
   open: boolean;
+  /** Open by its list status alone, whatever its role: `open` again when a mark gives it back to the plan. */
+  listedOpen: boolean;
   skip: boolean;
 }
 
 const OPEN_STATUSES = new Set(['CURRENT', 'PLANNING', 'PAUSED']);
+/** CT-1: a piece the plan leaves out is never one still to watch (review of #19). */
+const leftOutRole = (role: ContentRole | null) =>
+  DEFAULT_RULE_SETTINGS.skipRecaps && (role === 'recap' || role === 'filler');
 const NOT_OUT = new Set(['NOT_YET_RELEASED', 'RELEASING']);
 
 /** The deferral sheet (task 5.7) of one franchise. */
@@ -60,13 +95,14 @@ interface Editor {
 @Component({
   selector: 'app-next',
   templateUrl: 'next.page.html',
-  styleUrls: ['next.page.scss', 'deferral-sheet.scss'],
+  styleUrls: ['next.page.scss', 'deferral-sheet.scss', 'content-role.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [IonHeader, IonToolbar, IonButtons, IonBackButton, IonButton, IonTitle, IonContent, IonModal],
 })
 export class NextPage {
   protected readonly list = inject(ListService);
   protected readonly deferralService = inject(DeferralService);
+  protected readonly marksService = inject(ContentMarksService);
   private readonly alerts = inject(AlertController);
   /** Today's real date (IN-4), taken again each time the page opens, so a date that passed unlocks its item. */
   private readonly today = signal(new Date());
@@ -78,8 +114,9 @@ export class NextPage {
   protected readonly view = computed(() => {
     const entries = this.list.entries();
     const deferrals = this.deferralService.deferrals();
-    return entries && deferrals
-      ? buildNextView(recommend(entries, this.today(), DEFAULT_RULE_SETTINGS, deferrals))
+    const marks = this.marksService.marks();
+    return entries && deferrals && marks
+      ? buildNextView(recommend(entries, this.today(), DEFAULT_RULE_SETTINGS, deferrals, marks))
       : null;
   });
   private readonly labels = computed(() => {
@@ -92,7 +129,7 @@ export class NextPage {
       ...view.waiting.map((item) => item.entry),
       ...view.coming.map((item) => item.entry),
       ...view.airing,
-      ...view.cleanup,
+      ...view.cleanup.map((item) => item.entry),
     ]);
   });
   /** Each franchise's saved deferrals, looked up once per change rather than once per row. */
@@ -111,6 +148,8 @@ export class NextPage {
   protected readonly editor = signal<Editor | null>(null);
   protected readonly saving = signal(false);
   protected readonly message = signal<string | null>(null);
+  /** A mark that could not be saved, said on the page (task 5.9). */
+  protected readonly markError = signal<string | null>(null);
   /** Skipping every piece still to watch would leave the deferral nowhere on the page to edit it (review of #18). */
   protected readonly skipsAll = computed(() => {
     const open = this.editor()?.pieces.filter((piece) => piece.open) ?? [];
@@ -124,10 +163,79 @@ export class NextPage {
   protected readonly kindLabels = KIND_LABELS;
   protected readonly dayLabel = dayLabel;
   protected readonly lengthLabel = lengthLabel;
+  protected readonly roleLabels = ROLE_LABELS;
 
   ionViewWillEnter(): void {
     this.today.set(new Date());
     this.deferralService.retry();
+    this.marksService.retry();
+    this.markError.set(null);
+  }
+
+  /** "Recap, not needed (AniList calls it a summary or compilation)", or "(you marked it filler)". */
+  protected cleanupReason(item: LeftOutItem): string {
+    const why = item.marked
+      ? `you marked it ${item.role === 'recap' ? 'a recap' : 'filler'}`
+      : 'AniList calls it a summary or compilation';
+    return `${ROLE_LABELS[item.role]}, not needed (${why})`;
+  }
+
+  /** "Side story, from AniList. Change" or "Filler, your mark. Change": what the role button says it does. */
+  protected roleAction(piece: Pick<RolePiece, 'title' | 'role' | 'marked'>): string {
+    const role = piece.role ? ROLE_LABELS[piece.role] : 'No role';
+    return `${piece.title}: ${role}, ${piece.marked ? 'your mark' : 'from AniList'}. Change`;
+  }
+
+  /** Asks what the piece is (task 5.9, decision Γ) and saves the answer on the device. */
+  protected async changeRole(piece: RolePiece): Promise<void> {
+    const alert = await this.alerts.create({
+      header: 'What is this piece?',
+      subHeader: piece.title,
+      message: 'Recap and filler leave the plan and the episode count. Your mark beats AniList everywhere.',
+      inputs: [
+        ...MARK_CHOICES.map((mark) => ({
+          type: 'radio' as const,
+          label: ROLE_LABELS[mark],
+          value: mark,
+          checked: piece.marked && piece.role === mark,
+        })),
+        { type: 'radio' as const, label: "AniList's (no mark)", value: ANILIST, checked: !piece.marked },
+      ],
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        { text: 'Save', role: 'confirm' },
+      ],
+    });
+    await alert.present();
+    const { role, data } = await alert.onDidDismiss();
+    const value = (data as { values?: string } | undefined)?.values;
+    if (role !== 'confirm' || !value) return;
+    const mark = value === ANILIST ? null : (value as ContentMark);
+    if (mark === (piece.marked ? piece.role : null)) return;
+    this.markError.set(null);
+    try {
+      await this.marksService.set(piece.mediaId, mark);
+      this.editor.update(
+        (editor) =>
+          editor && {
+            ...editor,
+            pieces: editor.pieces.map((p) =>
+              p.mediaId === piece.mediaId ? this.remarked(p, mark ?? this.anilistRole(p.mediaId), !!mark) : p,
+            ),
+          },
+      );
+    } catch {
+      this.markError.set('Could not save your mark on this device. Try again.');
+    }
+  }
+
+  /** The role of a cleanup row, as the role button needs it. */
+  protected leftOutPiece(item: LeftOutItem): RolePiece {
+    return { mediaId: item.entry.media.id, title: this.title(item.entry), role: item.role, marked: item.marked };
+  }
+
+  protected planPiece(piece: PlanPiece): RolePiece {
+    return { mediaId: piece.mediaId, title: this.pieceTitle(piece), role: piece.role, marked: piece.marked };
   }
 
   protected title(entry: ListEntry): string {
@@ -152,9 +260,11 @@ export class NextPage {
       undefined,
     );
     const skip = new Set(latest?.skip ?? []);
-    // Recaps are skipped anyway (CT-1), so the sheet does not offer them.
+    const marks = this.marksService.marks() ?? new Map<number, ContentMark>();
+    // AniList's recaps are skipped anyway (CT-1), so the sheet does not offer them. A piece the user marked stays,
+    // so the mark can be changed back here.
     const items = arrangeFranchise(franchise.items, latest && { ...latest, skip: [] }).filter(
-      (item) => !(item.recap && DEFAULT_RULE_SETTINGS.skipRecaps),
+      (item) => marks.has(item.mediaId) || !(item.role === 'recap' && DEFAULT_RULE_SETTINGS.skipRecaps),
     );
     this.message.set(null);
     this.editor.set({
@@ -163,14 +273,22 @@ export class NextPage {
       mediaId: latest?.mediaId ?? entry.media.id,
       title: this.title(entry),
       day: latest ? latest.notBefore.toISOString().slice(0, 10) : '',
-      pieces: items.map((item) => ({
-        mediaId: item.mediaId,
-        title: this.pieceTitle(item),
-        format: item.format,
-        missing: !item.entry,
-        open: !!item.entry && OPEN_STATUSES.has(item.entry.status) && !NOT_OUT.has(item.entry.media.status ?? ''),
-        skip: skip.has(item.mediaId),
-      })),
+      pieces: items.map((item) => {
+        const role = marks.get(item.mediaId) ?? item.role;
+        const listed =
+          !!item.entry && OPEN_STATUSES.has(item.entry.status) && !NOT_OUT.has(item.entry.media.status ?? '');
+        return {
+          mediaId: item.mediaId,
+          title: this.pieceTitle(item),
+          format: item.format,
+          missing: !item.entry,
+          role,
+          marked: marks.has(item.mediaId),
+          listedOpen: listed,
+          open: listed && !leftOutRole(role),
+          skip: skip.has(item.mediaId),
+        };
+      }),
     });
   }
 
@@ -254,6 +372,19 @@ export class NextPage {
       this.saving.set(false);
       this.message.set('Could not save on this device. Try again.');
     }
+  }
+
+  /** A sheet piece with its new role: a recap or filler is no longer one still to watch, and back again. */
+  private remarked(piece: EditorPiece, role: ContentRole | null, marked: boolean): EditorPiece {
+    return { ...piece, role, marked, open: piece.listedOpen && !leftOutRole(role) };
+  }
+
+  private anilistRole(mediaId: number): ContentRole | null {
+    for (const franchise of this.franchises().values()) {
+      const item = franchise.items.find((i) => i.mediaId === mediaId);
+      if (item) return item.role;
+    }
+    return null;
   }
 
   private deferralsOf(franchiseKey: number): Deferral[] {

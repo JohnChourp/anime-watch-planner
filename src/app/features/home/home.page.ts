@@ -22,6 +22,7 @@ import type { ListEntry, ListStatus } from '../../core/list/anilist-list';
 import { groupFranchises, type FranchiseItem } from '../../core/list/franchise';
 import { ListService } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
+import { ContentMarksService } from '../../core/next/content-marks.service';
 
 import { AnimeCardComponent } from './anime-card.component';
 
@@ -59,6 +60,7 @@ export class HomePage {
   private askingSignOut = false;
 
   protected readonly list = inject(ListService);
+  private readonly marks = inject(ContentMarksService);
   protected readonly titleLabels = computed(() => pickerLabels(this.list.entries() ?? [], englishFirst));
   /** The same labels in romaji, for a franchise that has a piece with no English title (G4 improvements, point 6). */
   private readonly romajiLabels = computed(() => pickerLabels(this.list.entries() ?? [], romajiFirst));
@@ -104,6 +106,9 @@ export class HomePage {
     const englishLabels = this.titleLabels();
     const romajiLabels = this.romajiLabels();
     const tab = this.tab();
+    // The user's marks beat AniList here too (task 5.9, decision Γ; review of #19).
+    const marks = this.marks.marks() ?? new Map();
+    const tag = (item: FranchiseItem) => leftOutTag(marks.get(item.mediaId) ?? item.role);
     const groups = [];
     for (const { key, items } of this.franchises()) {
       const cards = items.filter((item) => item.entry?.status === tab);
@@ -120,11 +125,9 @@ export class HomePage {
         cards: cards.map((item) => ({
           entry: item.entry as ListEntry,
           title: labels.get(item.mediaId) ?? '',
-          order: [many ? `#${item.position} of ${items.length}` : '', item.recap ? 'Recap' : '']
-            .filter(Boolean)
-            .join(' · '),
+          order: [many ? `#${item.position} of ${items.length}` : '', tag(item)].filter(Boolean).join(' · '),
         })),
-        missing: items.filter((item) => !item.entry).map((item) => missingLabel(item, name)),
+        missing: items.filter((item) => !item.entry).map((item) => missingLabel(item, name, tag(item))),
       });
     }
     return groups.sort((a, b) => a.title.localeCompare(b.title));
@@ -163,7 +166,7 @@ export class HomePage {
       const alert = await this.alerts.create({
         header: 'Sign out?',
         message:
-          'Your list stays on AniList. The copy saved on this device is deleted. Your deferrals stay on this device.',
+          'Your list stays on AniList. The copy saved on this device is deleted. Your deferrals and marks stay on this device.',
         backdropDismiss: false,
         buttons: [
           { text: 'Cancel', role: 'cancel' },
@@ -221,10 +224,15 @@ function itemName(item: FranchiseItem, name: (title: Title) => string | null): s
   return name(item.title) || `Anime #${item.mediaId}`;
 }
 
+/** "Recap" or "Filler": the roles that leave the plan (CT-1); the others are not named on the list. */
+function leftOutTag(role: FranchiseItem['role']): string {
+  return role === 'recap' ? 'Recap' : role === 'filler' ? 'Filler' : '';
+}
+
 /** "Season 2 (TV)", "Chronicle (Movie, recap)": a piece of the franchise the list does not have. */
-function missingLabel(item: FranchiseItem, name: (title: Title) => string | null): string {
+function missingLabel(item: FranchiseItem, name: (title: Title) => string | null, tag: string): string {
   const format = item.format === 'MOVIE' ? 'Movie' : item.format?.replaceAll('_', ' ');
-  const details = [format, item.recap ? 'recap' : ''].filter(Boolean).join(', ');
+  const details = [format, tag.toLowerCase()].filter(Boolean).join(', ');
   return details ? `${itemName(item, name)} (${details})` : itemName(item, name);
 }
 

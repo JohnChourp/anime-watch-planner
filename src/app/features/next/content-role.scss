@@ -1,0 +1,37 @@
+/* Content role tags (task 5.9): what a movie, OVA or special is to its franchise; tap to change it. */
+
+.role {
+  position: relative;
+  margin-left: var(--app-space-1);
+  padding: 2px var(--app-space-2);
+  border: 1px solid var(--ion-color-medium);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ion-text-color);
+  font: inherit;
+  font-size: var(--app-font-caption);
+  cursor: pointer;
+
+  /* A bigger place to tap than the tag shows. */
+  &::after {
+    position: absolute;
+    inset: -10px -4px;
+    content: '';
+  }
+
+  &.marked {
+    border-color: var(--ion-color-primary);
+    background: var(--ion-color-primary);
+    color: var(--ion-color-primary-contrast);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ion-color-primary);
+    outline-offset: 2px;
+  }
+}
+
+.order .role {
+  align-self: flex-start;
+  margin: var(--app-space-1) 0 0;
+}
