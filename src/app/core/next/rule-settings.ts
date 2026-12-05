@@ -2,7 +2,7 @@
  * The version of the suggestion rules (decided at G5, 2026-12-05): raise it with every change to a rule or a weight,
  * so a suggestion can be compared with the ones the earlier version gave.
  */
-export const RULESET_VERSION = 2;
+export const RULESET_VERSION = 3;
 
 /** How much AniList users' average counts next to the user's own taste (TA-4). */
 export type AverageScoreWeight = 'off' | 'low' | 'medium';
@@ -45,10 +45,18 @@ export const DEFAULT_RULE_SETTINGS: Readonly<RuleSettings> = {
   waitForReleasing: true,
 };
 
-/** DF-1: an explicit deferral of a franchise; it overrides the 2-year rule both ways. Managed in the app at 5.7. */
+/**
+ * DF-1: an explicit deferral of a franchise; it overrides the 2-year rule both ways. Managed on the "What next" page
+ * (task 5.7) and kept after its date passes: its order and skipped pieces still shape the rewatch (decision Γ).
+ */
 export interface Deferral {
   /** Any anime of the franchise. */
   mediaId: number;
   /** Not suggested before this day (UTC). */
   notBefore: Date;
+  /** The user's watch order (media ids). The pieces take the places they had, so a piece it leaves out, or one
+   * AniList adds later, keeps AniList's place. */
+  order?: readonly number[];
+  /** Pieces never put in the plan, such as a recap movie AniList does not mark as one. */
+  skip?: readonly number[];
 }

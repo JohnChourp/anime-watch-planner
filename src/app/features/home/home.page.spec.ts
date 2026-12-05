@@ -74,7 +74,11 @@ describe('HomePage sign out (G4)', () => {
     const { auth, alerts, signOut } = setUp('confirm');
     await signOut();
     expect(alerts.create).toHaveBeenCalledWith(
-      expect.objectContaining({ header: 'Sign out?', backdropDismiss: false }),
+      expect.objectContaining({
+        header: 'Sign out?',
+        message: expect.stringContaining('Your deferrals stay on this device.'),
+        backdropDismiss: false,
+      }),
     );
     expect(auth.signOut).toHaveBeenCalledOnce();
   });

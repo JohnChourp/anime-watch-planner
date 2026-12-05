@@ -1,12 +1,13 @@
 import { buildNextView, dayLabel, lengthLabel, reasonsFor, titleLabels, watchOrder } from './next-view';
 import { recommend, type PlanPiece, type Suggestion } from './recommend';
-import { DEFAULT_RULE_SETTINGS } from './rule-settings';
+import { DEFAULT_RULE_SETTINGS, RULESET_VERSION } from './rule-settings';
 import { rel, testEntry } from './test-entries';
 
 const now = new Date(Date.UTC(2026, 11, 5));
 
 const suggestion = (over: Partial<Suggestion>): Suggestion => ({
   entry: testEntry({ id: 1 }),
+  franchiseKey: 1,
   kind: 'new',
   plan: [],
   episodes: 12,
@@ -38,7 +39,16 @@ describe('buildNextView', () => {
       ['short', 3],
       ['new', 4],
     ]);
-    expect(view.rulesetVersion).toBe(2);
+    expect(view.rulesetVersion).toBe(RULESET_VERSION);
+  });
+
+  it('lists every other suggestion under More, best first, once (5.7)', () => {
+    const entries = [1, 2, 3, 4, 5, 6, 7].map((id) => testEntry({ id, episodes: 12 }));
+    const result = recommend(entries, now, DEFAULT_RULE_SETTINGS);
+    const view = buildNextView(result);
+    const shown = new Set([view.main, ...view.alternatives.map((a) => a.suggestion)]);
+    expect(view.more).toEqual(result.ranked.filter((s) => !shown.has(s)));
+    expect(view.more.length + shown.size).toBe(7);
   });
 
   it('leaves out a mood with no suggestion, and lists recaps for cleanup', () => {

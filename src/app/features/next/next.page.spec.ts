@@ -1,20 +1,75 @@
 import { signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { AlertController } from '@ionic/angular';
 
 import type { ListEntry } from '../../core/list/anilist-list';
 import { ListService } from '../../core/list/list.service';
+import { DeferralService } from '../../core/next/deferral.service';
+import type { Deferral } from '../../core/next/rule-settings';
 import { rel, testEntry } from '../../core/next/test-entries';
 
 import { NextPage } from './next.page';
 
-function render(entries: ListEntry[] | null): HTMLElement {
+/** The page's protected parts that the deferral tests drive, as the template does. */
+interface PageParts {
+  editor(): { day: string; existing: Deferral[]; pieces: { mediaId: number; skip: boolean }[] } | null;
+  canSave(): boolean;
+  skipsAll(): boolean;
+  dismissed(): void;
+  message(): string | null;
+  openEditor(entry: ListEntry, franchiseKey: number): void;
+  setDay(day: string): void;
+  move(index: number, step: -1 | 1): void;
+  toggleSkip(index: number): void;
+  save(): Promise<void>;
+  remove(): Promise<void>;
+}
+
+let fixture: ComponentFixture<NextPage>;
+let deferrals: ReturnType<typeof deferralMock>;
+let alertRole = 'destructive';
+
+function deferralMock(saved: Deferral[] | null) {
+  const list = signal<readonly Deferral[] | null>(saved);
+  return {
+    deferrals: list,
+    readFailed: signal(false),
+    retry: vi.fn(),
+    put: vi.fn(async (d: Deferral, replaces: readonly number[] = []) =>
+      list.update((all) => [...(all ?? []).filter((x) => x.mediaId !== d.mediaId && !replaces.includes(x.mediaId)), d]),
+    ),
+    remove: vi.fn(async (ids: readonly number[]) =>
+      list.update((all) => (all ?? []).filter((x) => !ids.includes(x.mediaId))),
+    ),
+  };
+}
+
+function render(entries: ListEntry[] | null, saved: Deferral[] | null = []): HTMLElement {
+  deferrals = deferralMock(saved);
   TestBed.configureTestingModule({ providers: [provideRouter([])] });
   TestBed.overrideProvider(ListService, { useValue: { entries: signal(entries) } });
-  const fixture = TestBed.createComponent(NextPage);
+  TestBed.overrideProvider(DeferralService, { useValue: deferrals });
+  TestBed.overrideProvider(AlertController, {
+    useValue: {
+      create: async () => ({ present: async () => undefined, onDidDismiss: async () => ({ role: alertRole }) }),
+    },
+  });
+  fixture = TestBed.createComponent(NextPage);
   fixture.detectChanges();
   return fixture.nativeElement as HTMLElement;
 }
+
+const parts = () => fixture.componentInstance as unknown as PageParts;
+
+/** A JUJUTSU KAISEN-like franchise: the movie 10 comes before season 1 on AniList, season 3 is still to watch. */
+const done = { status: 'COMPLETED' as const, score: 10, completed: [2020, 1, 1] as [number, number, number] };
+const jjk = () => [
+  testEntry({ ...done, id: 10, format: 'MOVIE', episodes: 1, relations: [rel(1, 'SEQUEL')] }),
+  testEntry({ ...done, id: 1, relations: [rel(10, 'PREQUEL'), rel(2, 'SEQUEL', 2023)] }),
+  testEntry({ ...done, id: 2, year: 2023, relations: [rel(1, 'PREQUEL'), rel(3, 'SEQUEL', 2026)] }),
+  testEntry({ id: 3, year: 2026, relations: [rel(2, 'PREQUEL', 2023)] }),
+];
 
 describe('NextPage', () => {
   it('shows the main pick with its reasons, the moods, and the Waiting, Coming and Cleanup lists', () => {
@@ -42,7 +97,7 @@ describe('NextPage', () => {
     expect(page.querySelector('[aria-label="Airing weekly"]')?.textContent).toContain('On episode 40');
     expect(page.querySelector('[aria-label="Coming"]')?.textContent).toContain('Not released yet');
     expect(page.querySelector('[aria-label="Cleanup"]')?.textContent).toContain('Anime 5');
-    expect(page.querySelector('.credit')?.textContent).toContain('Rules version 2');
+    expect(page.querySelector('.credit')?.textContent).toContain('Rules version 3');
   });
 
   it('only counts the missing pieces after the pick, without a one-line watch order', () => {
@@ -67,5 +122,137 @@ describe('NextPage', () => {
     expect(render([testEntry({ id: 1, status: 'COMPLETED', score: 8 })]).textContent).toContain(
       'Nothing to suggest yet',
     );
+  });
+  it('shows nothing until the deferrals are read, so a held franchise never shows for a moment', () => {
+    const page = render(jjk(), null);
+    expect(page.querySelector('.main')).toBeNull();
+    expect(page.textContent).not.toContain('Load your list');
+  });
+
+  it('defers a franchise with its own order and a skipped piece, and lists it under Waiting (5.7)', async () => {
+    const page = render(jjk());
+    expect(page.querySelector('.main h2')?.textContent).toBe('Anime 3');
+    expect(page.querySelector('.main .defer')?.textContent?.trim()).toBe('Defer');
+    const pick = jjk()[3];
+    parts().openEditor(pick, 1);
+    expect(
+      parts()
+        .editor()
+        ?.pieces.map((p) => p.mediaId),
+    ).toEqual([10, 1, 2, 3]);
+    expect(parts().canSave()).toBe(false);
+    parts().setDay('2099-11-01');
+    parts().move(0, 1);
+    parts().move(0, -1); // the first piece never moves up
+    parts().toggleSkip(2);
+    parts().toggleSkip(2);
+    expect(parts().canSave()).toBe(true);
+    await parts().save();
+    expect(deferrals.put).toHaveBeenCalledWith(
+      { mediaId: 3, notBefore: new Date(Date.UTC(2099, 10, 1)), order: [1, 10, 2, 3], skip: [] },
+      [],
+    );
+    expect(parts().editor()).toBeNull();
+    fixture.detectChanges();
+    expect(page.querySelector('.main')).toBeNull();
+    const waiting = page.querySelector('[aria-label="Waiting"]');
+    expect(waiting?.textContent).toContain('Opens 1 Nov 2099 · deferred');
+    expect(waiting?.querySelector('ion-button')?.getAttribute('aria-label')).toBe('Edit deferral of Anime 3');
+  });
+
+  it('opens a saved deferral with its date, order and skipped pieces, and keeps them after the date (decision Γ)', () => {
+    const saved = { mediaId: 3, notBefore: new Date(Date.UTC(2020, 0, 1)), order: [1, 10, 2, 3], skip: [10] };
+    const page = render(jjk(), [saved]);
+    expect(page.querySelector('.main .defer')?.textContent?.trim()).toBe('Edit deferral');
+    expect(page.querySelector('[aria-label="Watch order"]')?.textContent).not.toContain('Anime 10');
+    parts().openEditor(jjk()[3], 1);
+    const editor = parts().editor();
+    expect(editor?.day).toBe('2020-01-01');
+    expect(editor?.existing).toEqual([saved]);
+    expect(editor?.pieces.map((p) => [p.mediaId, p.skip])).toEqual([
+      [1, false],
+      [10, true],
+      [2, false],
+      [3, false],
+    ]);
+  });
+
+  it('removes a deferral only after the in-app confirm', async () => {
+    const saved = { mediaId: 3, notBefore: new Date(Date.UTC(2099, 0, 1)), order: [], skip: [] };
+    render(jjk(), [saved]);
+    parts().openEditor(jjk()[3], 1);
+    alertRole = 'cancel';
+    await parts().remove();
+    expect(deferrals.remove).not.toHaveBeenCalled();
+    alertRole = 'destructive';
+    await parts().remove();
+    expect(deferrals.remove).toHaveBeenCalledWith([3]);
+    expect(parts().editor()).toBeNull();
+  });
+
+  it('keeps the sheet open with a message when the device cannot save', async () => {
+    render(jjk());
+    deferrals.put.mockRejectedValueOnce(new Error('Disk full'));
+    parts().openEditor(jjk()[3], 1);
+    parts().setDay('2099-01-01');
+    await parts().save();
+    expect(parts().editor()).not.toBeNull();
+    expect(parts().message()).toBe('Could not save on this device. Try again.');
+  });
+  it('lists the other suggestions under More suggestions, each with Defer (5.7)', () => {
+    const page = render([1, 2, 3, 4, 5, 6].map((id) => testEntry({ id })));
+    const more = page.querySelector('[aria-label="More suggestions"]');
+    const buttons = [...(more?.querySelectorAll('ion-button') ?? [])];
+    expect(buttons.length).toBe(4); // six, less the main pick and the one "new" mood
+    expect(buttons[0].getAttribute('aria-label')).toMatch(/^Defer Anime \d$/);
+    expect(more?.textContent).toContain('New · 12 episodes');
+  });
+  it('refuses to skip every piece still to watch, so the deferral stays somewhere to edit (review of #18)', async () => {
+    render(jjk());
+    parts().openEditor(jjk()[3], 1);
+    parts().setDay('2099-01-01');
+    parts().toggleSkip(3); // season 3, the only piece still to watch
+    expect(parts().skipsAll()).toBe(true);
+    expect(parts().canSave()).toBe(false);
+    await parts().save();
+    expect(deferrals.put).not.toHaveBeenCalled();
+    parts().toggleSkip(0); // a watched piece may be skipped
+    parts().toggleSkip(3);
+    expect(parts().canSave()).toBe(true);
+  });
+
+  it('does not count a piece that is not out yet as one still to watch: it goes to Coming, with no Edit', () => {
+    const entries = [
+      ...jjk(),
+      testEntry({ id: 5, status: 'CURRENT', mediaStatus: 'NOT_YET_RELEASED', relations: [rel(3, 'PREQUEL', 2026)] }),
+    ];
+    render(entries);
+    parts().openEditor(entries[3], 1);
+    parts().setDay('2099-01-01');
+    expect(
+      parts()
+        .editor()
+        ?.pieces.map((p) => p.mediaId),
+    ).toEqual([10, 1, 2, 3, 5]);
+    parts().toggleSkip(3);
+    expect(parts().skipsAll()).toBe(true);
+  });
+
+  it('forgets the sheet once it is dismissed, so it opens again later (review of #18)', () => {
+    render(jjk());
+    parts().openEditor(jjk()[3], 1);
+    parts().dismissed();
+    expect(parts().editor()).toBeNull();
+    parts().openEditor(jjk()[3], 1);
+    expect(parts().editor()).not.toBeNull();
+  });
+
+  it('says when the saved deferrals could not be read, and reads them again when the page opens', () => {
+    const page = render(jjk());
+    deferrals.readFailed.set(true);
+    fixture.detectChanges();
+    expect(page.querySelector('[role="alert"]')?.textContent).toContain('Your deferrals could not be read');
+    fixture.componentInstance.ionViewWillEnter();
+    expect(deferrals.retry).toHaveBeenCalled();
   });
 });
