@@ -73,11 +73,9 @@ export class AuthService {
     }
     const signedOut = saved ? await this.platform.signedOutSession() : null;
     if (saved && signedOut) {
-      if (!saved.sessionId) {
-        // A stable, local-only cache identifier. Never replace a valid legacy Keychain item during migration.
-        saved = { ...saved, sessionId: await legacySessionId(saved.accessToken) };
-      }
-      if (saved.sessionId === signedOut) {
+      // A token without a session id is the legacy one: every newer sign-in saves an id. So the marker means it, even
+      // when its derived id could not be computed the same way again.
+      if (!saved.sessionId || saved.sessionId === signedOut) {
         // The user signed out of this sign-in, but its token could not be deleted then: never use it, delete it again.
         saved = null;
         await this.platform

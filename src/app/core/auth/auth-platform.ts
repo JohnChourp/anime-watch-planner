@@ -80,10 +80,13 @@ export class AuthPlatform {
   /** The sign-in the user signed out of when its token could not be deleted, or null. */
   async signedOutSession(): Promise<string | null> {
     try {
+      // Listed first, so a start without a marker (the usual case) logs no "file does not exist" error.
+      const { files } = await Filesystem.readdir({ path: '', directory: DIR });
+      if (!files.some((file) => file.name === SIGN_OUT_FILE)) return null;
       const file = await Filesystem.readFile({ path: SIGN_OUT_FILE, directory: DIR, encoding: Encoding.UTF8 });
       return String(file.data) || null;
     } catch {
-      return null; // No marker (the usual case), or an unreadable one.
+      return null; // No folder yet, or an unreadable marker.
     }
   }
 

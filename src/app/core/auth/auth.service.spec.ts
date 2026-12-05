@@ -378,6 +378,15 @@ describe('AuthService', () => {
       expect(platform.saved).toBeNull();
     });
 
+    it('deletes a legacy sign-in even when its derived id differs from the marker (no crypto.subtle)', async () => {
+      platform.saved = { accessToken: 'legacy', expiresAt: now + 60_000 };
+      platform.markedSession = 'random-id-from-the-last-run';
+      await auth.start(now);
+      expect(auth.status()).toBe('signedOut');
+      expect(platform.saved).toBeNull();
+      expect(platform.markedSession).toBeNull();
+    });
+
     it('keeps the user signed out while the deletion keeps failing', async () => {
       platform.saved = { accessToken: 't', sessionId: 's', expiresAt: now + 60_000 };
       platform.markedSession = 's';
