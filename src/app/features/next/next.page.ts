@@ -41,6 +41,7 @@ export class NextPage {
       ...view.alternatives.map((alt) => alt.suggestion.entry),
       ...view.waiting.map((item) => item.entry),
       ...view.coming.map((item) => item.entry),
+      ...view.airing,
       ...view.cleanup,
     ]);
   });

@@ -92,6 +92,12 @@ describe('tasteFit', () => {
     expect(liked.matches.map((m) => m.name)).toEqual(['Action']);
   });
 
+  it('a tag on fewer than 3 scored titles does not count in the fit', () => {
+    const fit = tasteFit(testEntry({ id: 9, tags: [{ name: 'Gore', rank: 80 }] }).media, taste);
+    expect(taste.tags.get('Gore')?.titles).toBe(1);
+    expect(fit).toEqual({ value: 0, matches: [] });
+  });
+
   it('a genre the user never scored is neutral', () => {
     expect(tasteFit(testEntry({ id: 9, genres: ['Sports'] }).media, taste)).toEqual({ value: 0, matches: [] });
   });

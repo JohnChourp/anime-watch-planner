@@ -21,8 +21,9 @@ export interface PlanPiece {
 export interface Suggestion {
   /** The list entry the suggestion starts from. */
   entry: ListEntry;
-  /** 'new': nothing of the franchise watched (FR-5); 'continue': goes on from where the user is; 'rewatch': starts
-   * the franchise again from the first piece, then the new ones (FR-3). */
+  /** 'new': nothing of the franchise watched or started (FR-5); 'continue': goes on from where the user is, and
+   * always for a piece already started; 'rewatch': starts the franchise again from the first piece, then the new
+   * ones (FR-3). */
   kind: 'new' | 'continue' | 'rewatch';
   plan: PlanPiece[];
   /** Sum of the plan's known episodes; `episodesKnown` is false when a piece has no count yet. */
@@ -41,6 +42,9 @@ export interface Suggestion {
   /** The genres and tags that say most about the fit, strongest first. */
   matches: TasteMatch[];
   averageScore: number | null;
+  /** The suggested piece alone, without the rewatch before it or the pieces after it: the "short" mood can offer
+   * just that (G5 comparison, 2026-12-05). */
+  nextPart: Pick<Suggestion, 'episodes' | 'episodesKnown' | 'minutes'>;
 }
 
 export interface WaitingItem {
@@ -65,6 +69,8 @@ export interface Recommendations {
   waiting: WaitingItem[];
   /** Not released yet or still airing (OUT-4). */
   coming: ComingItem[];
+  /** Still airing and watched week by week (AV-2): listed apart, never the main pick (G5 comparison, 2026-12-05). */
+  airing: ListEntry[];
   /** Recaps left out (CT-1); the cleanup list (5.2) shows them. */
   skippedRecaps: ListEntry[];
   taste: TasteProfile;
@@ -91,6 +97,7 @@ export function recommend(
     ranked: [],
     waiting: [],
     coming: [],
+    airing: [],
     skippedRecaps: [],
     taste,
   };
@@ -117,10 +124,16 @@ export function recommend(
         result.coming.push({ entry, rule: 'AV-1' });
         continue;
       }
-      // AV-2: still airing waits, unless the user already watches it weekly.
-      if (entry.media.status === 'RELEASING' && settings.waitForReleasing && !watching) {
-        result.coming.push({ entry, rule: 'AV-2' });
-        continue;
+      // AV-2: still airing waits, unless the user already watches it weekly; that one is listed apart.
+      if (entry.media.status === 'RELEASING') {
+        if (watching) {
+          result.airing.push(entry);
+          continue;
+        }
+        if (settings.waitForReleasing) {
+          result.coming.push({ entry, rule: 'AV-2' });
+          continue;
+        }
       }
       available.push(item);
     }
@@ -132,6 +145,8 @@ export function recommend(
     for (const start of starts) {
       const entry = start.entry as ListEntry;
       const started = entry.progress > 0;
+      // OUT-3: a held franchise lists every open piece it holds back, not only the first (G5 comparison).
+      const held = (settings.wholeFranchise ? available : [start]).map((item) => item.entry as ListEntry);
       // DF-1 overrides FR-3 both ways; FR-3 only holds back what the user has not started.
       // With several deferrals on one franchise, the latest date holds.
       const deferral = deferrals
@@ -139,28 +154,35 @@ export function recommend(
         .reduce<Deferral | undefined>((last, d) => (!last || d.notBefore > last.notBefore ? d : last), undefined);
       if (deferral) {
         if (now < deferral.notBefore) {
-          result.waiting.push({
-            entry,
-            rule: 'DF-1',
-            unlocksAt: deferral.notBefore,
-            lastCompletedAt,
-            lastCompletedEstimated,
-          });
+          for (const piece of held) {
+            result.waiting.push({
+              entry: piece,
+              rule: 'DF-1',
+              unlocksAt: deferral.notBefore,
+              lastCompletedAt,
+              lastCompletedEstimated,
+            });
+          }
           continue;
         }
       } else if (!started && watched.length && settings.sequelGapMonths > 0 && lastCompletedAt) {
         const unlocksAt = addMonths(lastCompletedAt, settings.sequelGapMonths);
         if (now < unlocksAt) {
-          result.waiting.push({ entry, rule: 'FR-3', unlocksAt, lastCompletedAt, lastCompletedEstimated });
+          for (const piece of held) {
+            result.waiting.push({ entry: piece, rule: 'FR-3', unlocksAt, lastCompletedAt, lastCompletedEstimated });
+          }
           continue;
         }
       }
       // FR-5: nothing watched from the franchise, no time limit.
-      const kind: Suggestion['kind'] = !watched.length
-        ? 'new'
-        : started || settings.sequelGapMonths === 0
-          ? 'continue'
-          : 'rewatch';
+      // FR-1: a piece already started is always continued, even when nothing of the franchise is finished yet.
+      const kind: Suggestion['kind'] = started
+        ? 'continue'
+        : !watched.length
+          ? 'new'
+          : settings.sequelGapMonths === 0
+            ? 'continue'
+            : 'rewatch';
       const plan = planFor(franchise, start, kind, settings, episodesOf, available);
       const fit = tasteFit(entry.media, taste);
       const average = entry.media.averageScore ?? null;
@@ -178,6 +200,10 @@ export function recommend(
         value,
         matches: fit.matches,
         averageScore: average,
+        nextPart: totals(
+          plan.filter((piece) => piece.mediaId === entry.media.id),
+          entries,
+        ),
       });
     }
   }
@@ -188,11 +214,24 @@ export function recommend(
   return result;
 }
 
+/** Started pieces first, then the rest by taste (rankByTaste). */
+function rank(suggestions: Suggestion[]): Suggestion[] {
+  // FR-1: finish what is started first (G5 comparison, 2026-12-05), best taste fit first among them.
+  const started = suggestions
+    .filter(isStarted)
+    .sort((a, b) => b.value - a.value || a.entry.media.id - b.entry.media.id);
+  return [...started, ...rankByTaste(suggestions.filter((s) => !isStarted(s)))];
+}
+
+function isStarted(s: Suggestion): boolean {
+  return s.entry.progress > 0;
+}
+
 /**
  * Best taste fit first. Then FR-2: the places held by franchises the user already scored are re-filled by franchise
  * score, so a franchise scored 7 never ranks above one scored 10, while new series keep their places.
  */
-function rank(suggestions: Suggestion[]): Suggestion[] {
+function rankByTaste(suggestions: Suggestion[]): Suggestion[] {
   const sorted = [...suggestions].sort((a, b) => b.value - a.value || a.entry.media.id - b.entry.media.id);
   const scoredSlots = sorted.flatMap((s, i) => (s.franchiseScore > 0 ? [i] : []));
   const byFranchise = scoredSlots

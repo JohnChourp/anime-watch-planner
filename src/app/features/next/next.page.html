@@ -54,12 +54,28 @@
       <li [style.--i]="$index">
         <p class="eyebrow">{{ moodLabels[alt.mood] }}</p>
         <p class="name">{{ title(alt.suggestion.entry) }}</p>
+        @if (alt.nextPartOnly) {
+        <p class="meta">Next part only · {{ lengthLabel(alt.suggestion.nextPart) }}</p>
+        } @else {
         <p class="meta">{{ kindLabels[alt.suggestion.kind] }} · {{ lengthLabel(alt.suggestion) }}</p>
+        }
       </li>
       }
     </ul>
     } } @else {
     <p class="hint">Nothing to suggest yet: add anime to Planning, or wait for what is listed below.</p>
+    } @if (view.airing.length) {
+    <h3>Airing weekly <span class="count">{{ view.airing.length }}</span></h3>
+    <ul class="rows" aria-label="Airing weekly">
+      @for (entry of view.airing; track entry.id) {
+      <li>
+        <span class="name">{{ title(entry) }}</span>
+        <span class="meta"
+          >On episode {{ entry.progress }}{{ entry.media.episodes ? ' of ' + entry.media.episodes : '' }}</span
+        >
+      </li>
+      }
+    </ul>
     } @if (view.waiting.length) {
     <h3>Waiting <span class="count">{{ view.waiting.length }}</span></h3>
     <ul class="rows" aria-label="Waiting">

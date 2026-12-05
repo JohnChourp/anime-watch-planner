@@ -24,6 +24,8 @@ export const MOOD_LABELS: Record<Mood, string> = {
 export interface Alternative {
   mood: Mood;
   suggestion: Suggestion;
+  /** "Short" may offer the next piece alone when the whole plan is too long (G5 comparison, 2026-12-05). */
+  nextPartOnly: boolean;
 }
 
 /** What the "What next" page shows (task 5.5 and the lists of 5.2), built from the rules' result. */
@@ -37,6 +39,8 @@ export interface NextView {
   alternatives: Alternative[];
   waiting: WaitingItem[];
   coming: ComingItem[];
+  /** Watched week by week while it airs (AV-2); never the main pick. */
+  airing: ListEntry[];
   /** Cleanup (OUT-5, decided 2026-12-05): only recaps for now. A suggestion; AniList changes only on a tap. */
   cleanup: ListEntry[];
   rulesetVersion: number;
@@ -46,16 +50,18 @@ export function buildNextView(result: Recommendations): NextView {
   const [main = null, ...rest] = result.ranked;
   const used = new Set<Suggestion>();
   const alternatives: Alternative[] = [];
+  const short = (length: Suggestion['nextPart']) =>
+    length.minutes !== null && length.minutes > 0 && length.minutes <= SHORT_MAX_MINUTES;
   const fits: Record<Mood, (s: Suggestion) => boolean> = {
     binge: (s) => s.episodes >= BINGE_MIN_EPISODES,
-    short: (s) => s.minutes !== null && s.minutes > 0 && s.minutes <= SHORT_MAX_MINUTES,
+    short: (s) => short(s) || short(s.nextPart),
     new: (s) => s.kind === 'new',
   };
   for (const mood of ['binge', 'short', 'new'] as const) {
     const pick = rest.find((s) => !used.has(s) && fits[mood](s));
     if (pick) {
       used.add(pick);
-      alternatives.push({ mood, suggestion: pick });
+      alternatives.push({ mood, suggestion: pick, nextPartOnly: mood === 'short' && !short(pick) });
     }
   }
   const order = main ? watchOrder(main) : { pieces: [], moreMissing: 0 };
@@ -67,6 +73,7 @@ export function buildNextView(result: Recommendations): NextView {
     alternatives,
     waiting: result.waiting,
     coming: result.coming,
+    airing: result.airing,
     cleanup: result.skippedRecaps,
     rulesetVersion: result.rulesetVersion,
   };
@@ -113,7 +120,7 @@ export function reasonsFor(s: Suggestion): string[] {
 }
 
 /** "52 episodes · about 21 h"; a "+" when a piece has no episode count yet (an airing series, say). */
-export function lengthLabel(s: Suggestion): string {
+export function lengthLabel(s: Pick<Suggestion, 'episodes' | 'episodesKnown' | 'minutes'>): string {
   if (!s.episodesKnown && s.episodes === 0) return 'Length not known yet';
   const episodes = `${s.episodes}${s.episodesKnown ? '' : '+'} episode${s.episodes === 1 && s.episodesKnown ? '' : 's'}`;
   if (s.minutes === null || s.minutes <= 0) return episodes;

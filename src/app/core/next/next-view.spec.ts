@@ -18,6 +18,7 @@ const suggestion = (over: Partial<Suggestion>): Suggestion => ({
   value: 0,
   matches: [],
   averageScore: null,
+  nextPart: { episodes: 12, episodesKnown: true, minutes: 288 },
   ...over,
 });
 
@@ -37,7 +38,7 @@ describe('buildNextView', () => {
       ['short', 3],
       ['new', 4],
     ]);
-    expect(view.rulesetVersion).toBe(1);
+    expect(view.rulesetVersion).toBe(2);
   });
 
   it('leaves out a mood with no suggestion, and lists recaps for cleanup', () => {
@@ -55,6 +56,31 @@ describe('buildNextView', () => {
     const view = buildNextView(recommend([], now, DEFAULT_RULE_SETTINGS));
     expect(view.main).toBeNull();
     expect(view.reasons).toEqual([]);
+  });
+});
+
+describe('buildNextView, G5 comparison', () => {
+  it('offers the next piece alone as "short" when the whole plan is too long', () => {
+    const entries = [
+      testEntry({ id: 10, status: 'COMPLETED', score: 10, genres: ['Action'] }),
+      testEntry({ id: 9, genres: ['Action'] }), // main
+      testEntry({ id: 1, status: 'COMPLETED', score: 9, completed: [2023, 1, 1], relations: [rel(2, 'SEQUEL')] }),
+      testEntry({ id: 2, format: 'MOVIE', episodes: 1, duration: 100, relations: [rel(1, 'PREQUEL')] }),
+    ];
+    const view = buildNextView(recommend(entries, now, DEFAULT_RULE_SETTINGS));
+    const short = view.alternatives.find((a) => a.mood === 'short');
+    expect(short?.suggestion.entry.media.id).toBe(2);
+    expect(short?.nextPartOnly).toBe(true);
+  });
+
+  it('lists what airs week by week apart, never as the main pick', () => {
+    const entries = [
+      testEntry({ id: 1, status: 'CURRENT', progress: 40, mediaStatus: 'RELEASING', episodes: null }),
+      testEntry({ id: 2 }),
+    ];
+    const view = buildNextView(recommend(entries, now, DEFAULT_RULE_SETTINGS));
+    expect(view.main?.entry.media.id).toBe(2);
+    expect(view.airing.map((entry) => entry.media.id)).toEqual([1]);
   });
 });
 

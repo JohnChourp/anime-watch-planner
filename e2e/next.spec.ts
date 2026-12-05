@@ -89,5 +89,5 @@ test('opens "What next" from the list and shows the pick, its reasons and the Wa
   const waiting = page.getByRole('list', { name: 'Waiting' });
   await expect(waiting).toContainText('Season Two');
   await expect(waiting).toContainText(`Opens 1 Jan ${thisYear + 2} · 2-year rule`);
-  await expect(page.getByText('Rules version 1')).toBeVisible();
+  await expect(page.getByText('Rules version 2')).toBeVisible();
 });
