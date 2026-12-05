@@ -1,0 +1,39 @@
+<!DOCTYPE html><html lang="el"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Μηχανή κανόνων «Τι να δω μετά» — πριν / μετά</title><style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1b1d2a;--muted:#5d6272;--old:#c4473a;--new:#2f8f6b;--accent:#3d5afe;--line:#dfe2ea;--r:14px;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#14151c;--card:#1e2029;--ink:#eef0f6;--muted:#a3a8b8;--line:#33364a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1180px;margin:auto;padding:28px 20px}h1{font-size:26px;margin:0 0 4px}p.lead{color:var(--muted);margin:0 0 22px}
+.cols{display:grid;grid-template-columns:1fr 1.5fr;gap:20px;margin-bottom:20px}.col{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.tag{display:inline-block;font-weight:700;letter-spacing:.08em;font-size:13px;padding:3px 10px;border-radius:99px;color:#fff}
+.before .tag{background:var(--old)}.after .tag{background:var(--new)}h2{font-size:19px;margin:10px 0 12px}
+.flow{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.flow li{padding:9px 12px;border:1px solid var(--line);border-radius:10px;opacity:0;transform:translateY(8px);animation:in .3s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(var(--i)*400ms + 200ms)}
+.flow li.arrow{border:0;padding:0 12px;color:var(--muted)}.flow li small{display:block;color:var(--muted)}
+.out{margin-top:12px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;opacity:0;animation:in .3s forwards;animation-delay:2.6s}
+.out div{border:2px solid var(--accent);border-radius:10px;padding:9px 10px;font-size:14px}.out b{display:block}
+.box{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px}.box h3{margin:0 0 6px;font-size:15px;color:var(--muted)}
+@keyframes in{to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.flow li,.out{animation:none;opacity:1;transform:none}}
+@media (max-width:760px){.cols,.out{grid-template-columns:1fr}}
+</style></head><body><main>
+<h1>Η μηχανή κανόνων της σελίδας «Τι να δω μετά» (5.1, 5.3)</h1>
+<p class="lead">Οι κανόνες του παλιού prompt γίνονται κώδικας στη συσκευή. Η σελίδα που τους δείχνει έρχεται στο επόμενο PR.</p>
+<div class="cols">
+ <section class="col before"><span class="tag">ΠΡΙΝ</span><h2>Η εφαρμογή δεν ξέρει τι να προτείνει</h2><ol class="flow">
+  <li style="--i:0">Η λίστα έχει κατάσταση, σκορ, επεισόδια, franchise<small>όχι genres, tags, μέσο σκορ, διάρκεια</small></li>
+  <li class="arrow" style="--i:1">↓</li>
+  <li style="--i:2">Για πρόταση: prompt σε AI, κάθε φορά</li>
+  <li class="arrow" style="--i:3">↓</li>
+  <li style="--i:4">Οι κανόνες ζουν μέσα στο κείμενο του prompt</li></ol></section>
+ <section class="col after"><span class="tag">ΜΕΤΑ</span><h2>Κανόνες με id, πάνω στη λίστα, σε 8 ms</h2><ol class="flow">
+  <li style="--i:0">Λίστα AniList + genres, tags, μέσο σκορ, διάρκεια<small>ίδια 1 κλήση· μία πλήρης ανανέωση μετά την ενημέρωση</small></li>
+  <li class="arrow" style="--i:1">↓</li>
+  <li style="--i:2">Γούστα από τα σκορ σου<small>σκορ ≤ 7 μετράει διπλά · οι τελευταίοι 3 μήνες διπλά · tag ανάλογα με το rank</small></li>
+  <li class="arrow" style="--i:3">↓</li>
+  <li style="--i:4">Κανόνες: μόνο ό,τι δεν τελείωσες · όχι recap · κανόνας 2 ετών · αναβολές · ό,τι βγαίνει ακόμα περιμένει<small>έκδοση κανόνων 1</small></li>
+ </ol>
+ <div class="out"><div><b>Προτάσεις με σειρά</b>η πρώτη είναι η κύρια · franchise με 10 πάνω από franchise με 7</div><div><b>Περιμένει</b>με τη μέρα που ανοίγει</div><div><b>Έρχονται</b>δεν βγήκαν ή βγαίνουν ακόμα</div></div>
+ </section>
+</div>
+<div class="box"><h3>Παράδειγμα (υποθετικό)</h3>Τελείωσες τη Season 1 μιας σειράς στις 10/6/2025 και η Season 2 είναι στα Planning → η Season 2 πάει στο «Περιμένει» ως τις 10/6/2027. Μετά έρχεται ως «ξαναδές τη Season 1 + δες τη Season 2», με το σύνολο των επεισοδίων.</div>
+</main></body></html>

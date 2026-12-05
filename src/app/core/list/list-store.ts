@@ -3,8 +3,11 @@ import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 
 import { LIST_STATUSES, type ListEntry } from './anilist-list';
 
-/** Bump when the saved shape changes: an old file is then ignored and the list is fetched again. 2: relations (4.3). */
-export const CACHE_VERSION = 2;
+/**
+ * Bump when the saved shape changes: an old file is then ignored and the list is fetched again.
+ * 2: relations (4.3). 3: genres, tags, averageScore and duration for the suggestion rules (Phase 5).
+ */
+export const CACHE_VERSION = 3;
 
 export interface CachedList {
   version: number;

@@ -83,6 +83,10 @@ describe('fetchList', () => {
         nextEpisode: { episode: 4, airingAt: 1_800_000_000 },
         startDate: null,
         relations: [],
+        genres: [],
+        tags: [],
+        averageScore: null,
+        duration: null,
       },
     });
   });
@@ -129,6 +133,31 @@ describe('fetchList', () => {
         },
       },
     ]);
+  });
+
+  it('keeps the fields of the suggestion rules, and drops tags without a name or rank', async () => {
+    let query = '';
+    const withRules = {
+      ...raw(1),
+      media: {
+        ...raw(1).media,
+        genres: ['Action', null, ''],
+        tags: [{ name: 'Gore', rank: 80 }, { name: null, rank: 50 }, { name: 'Time Skip', rank: null }, null],
+        averageScore: 84,
+        duration: null,
+      },
+    };
+    const fn = (async (_url: string, init: RequestInit) => {
+      query = (JSON.parse(String(init.body)) as { query: string }).query;
+      return new Response(JSON.stringify(page([withRules])), { status: 200 });
+    }) as unknown as typeof fetch;
+    const [entry] = await fetchList('tok', 7, fn);
+    expect(query).toContain('tags { name rank }');
+    expect(query).not.toContain('description');
+    expect(entry.media.genres).toEqual(['Action']);
+    expect(entry.media.tags).toEqual([{ name: 'Gore', rank: 80 }]);
+    expect(entry.media.averageScore).toBe(84);
+    expect(entry.media.duration).toBeNull();
   });
 
   it('asks for relations with the version that names every relation type', async () => {

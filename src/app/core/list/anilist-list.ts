@@ -40,6 +40,14 @@ export interface ListEntry {
     startDate?: ListDate | null;
     /** Related anime, for franchise grouping and watch order (task 4.3, decision A1). List entries only. */
     relations?: Relation[];
+    /** The fields of the suggestion rules (Phase 5, CACHE_VERSION 3). List entries only. */
+    genres?: string[];
+    /** Rank 1–100: how strongly the tag fits this anime. */
+    tags?: { name: string; rank: number }[];
+    /** AniList users' average, 0–100; null when AniList has none. */
+    averageScore?: number | null;
+    /** Minutes per episode. */
+    duration?: number | null;
   };
 }
 
@@ -91,13 +99,20 @@ const RELATION_FIELDS = `
       }
     }`;
 
-/** The entry fields both queries ask for (list fields, decided 2026-11-25, and relations, task 4.3). */
+/** What the suggestion rules read (Phase 5): taste from genres and tags, AniList's average, length. No descriptions. */
+const RULE_FIELDS = `
+    genres
+    tags { name rank }
+    averageScore
+    duration`;
+
+/** The entry fields both queries ask for (list fields 2026-11-25, relations task 4.3, rule fields Phase 5). */
 const ENTRY_FIELDS = `
   id status progress repeat updatedAt
   startedAt { year month day }
   completedAt { year month day }
   score(format: POINT_10_DECIMAL)
-  media { ${MEDIA_FIELDS} ${RELATION_FIELDS} }`;
+  media { ${MEDIA_FIELDS} ${RELATION_FIELDS} ${RULE_FIELDS} }`;
 
 const QUERY = `query ($userId: Int, $chunk: Int, $perChunk: Int) {
   MediaListCollection(userId: $userId, type: ANIME, chunk: $chunk, perChunk: $perChunk, forceSingleCompletedList: true) {
@@ -154,6 +169,10 @@ interface RawEntry {
     nextAiringEpisode: { episode: number; airingAt: number } | null;
     startDate?: ListDate | null;
     relations?: { edges: (RawRelation | null)[] | null } | null;
+    genres?: (string | null)[] | null;
+    tags?: ({ name: string | null; rank: number | null } | null)[] | null;
+    averageScore?: number | null;
+    duration?: number | null;
   } | null;
 }
 
@@ -419,8 +438,29 @@ function toEntry(raw: RawEntry): ListEntry | null {
     startedAt: raw.startedAt ?? null,
     completedAt: raw.completedAt ?? null,
     updatedAt: raw.updatedAt ?? 0,
-    media: { ...toMedia(media), startDate: media.startDate ?? null, relations: toRelations(media.relations?.edges) },
+    media: {
+      ...toMedia(media),
+      startDate: media.startDate ?? null,
+      relations: toRelations(media.relations?.edges),
+      genres: (media.genres ?? []).filter((genre): genre is string => typeof genre === 'string' && genre !== ''),
+      tags: toTags(media.tags),
+      averageScore: finiteOrNull(media.averageScore),
+      duration: finiteOrNull(media.duration),
+    },
   };
+}
+
+/** Only tags with a name and a rank count for taste. */
+function toTags(tags: RawMedia['tags']): { name: string; rank: number }[] {
+  const result: { name: string; rank: number }[] = [];
+  for (const tag of tags ?? []) {
+    if (tag?.name && Number.isFinite(tag.rank)) result.push({ name: tag.name, rank: tag.rank as number });
+  }
+  return result;
+}
+
+function finiteOrNull(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 /** Only anime: the app plans what to watch, so manga and novels never join a franchise group. */
