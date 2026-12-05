@@ -1,4 +1,4 @@
-import { buildNextView, dayLabel, lengthLabel, reasonsFor, watchOrder } from './next-view';
+import { buildNextView, dayLabel, lengthLabel, reasonsFor, titleLabels, watchOrder } from './next-view';
 import { recommend, type PlanPiece, type Suggestion } from './recommend';
 import { DEFAULT_RULE_SETTINGS } from './rule-settings';
 import { rel, testEntry } from './test-entries';
@@ -99,6 +99,42 @@ describe('reasonsFor', () => {
     expect(continuing[0]).toBe('You are on episode 5 of 12');
     expect(reasonsFor(suggestion({}))[0]).toBe('New to you: nothing of this franchise watched yet');
   });
+
+  it('never says "rated 0" for a franchise watched without a score', () => {
+    expect(reasonsFor(suggestion({ kind: 'continue' }))[0]).toBe('Next in a franchise you have watched');
+    expect(reasonsFor(suggestion({ kind: 'rewatch' }))[0]).toBe(
+      'You watched this franchise: rewatch from the start, then the new part',
+    );
+  });
+});
+
+describe('lengthLabel without any count', () => {
+  it('says the length is not known instead of "0+ episodes"', () => {
+    expect(lengthLabel(suggestion({ episodes: 0, episodesKnown: false, minutes: null }))).toBe('Length not known yet');
+  });
+});
+
+describe('titleLabels', () => {
+  it('keeps unique names and tells namesakes apart by year and format, then by id', () => {
+    const named = (id: number, english: string, year: number, format = 'TV') => {
+      const entry = testEntry({ id, year, format });
+      return { ...entry, media: { ...entry.media, title: { romaji: null, english } } };
+    };
+    const labels = titleLabels([
+      named(1, 'Solo', 2020),
+      named(2, 'Twin', 2020),
+      named(3, 'Twin', 2021, 'MOVIE'),
+      named(4, 'Same', 2022),
+      named(5, 'Same', 2022),
+    ]);
+    expect([...labels.values()]).toEqual([
+      'Solo',
+      'Twin (2020, TV)',
+      'Twin (2021, Movie)',
+      'Same (2022, TV) #4',
+      'Same (2022, TV) #5',
+    ]);
+  });
 });
 
 describe('labels', () => {
@@ -120,13 +156,13 @@ describe('watchOrder', () => {
     missing,
   });
 
-  it('keeps missing pieces before the start and only counts the ones after it', () => {
+  it('lists every piece up to the last one in the list, gaps included, and only counts the missing ones after it', () => {
     const s = suggestion({
       entry: testEntry({ id: 3 }),
-      plan: [part(1, true), part(3), part(4, true), part(5), part(6, true)],
+      plan: [part(1, true), part(3), part(4, true), part(5), part(6, true), part(7, true)],
     });
     const order = watchOrder(s);
-    expect(order.pieces.map((p) => p.mediaId)).toEqual([1, 3, 5]);
+    expect(order.pieces.map((p) => p.mediaId)).toEqual([1, 3, 4, 5]);
     expect(order.moreMissing).toBe(2);
   });
 

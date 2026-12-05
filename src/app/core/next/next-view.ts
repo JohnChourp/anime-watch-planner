@@ -1,6 +1,13 @@
 import type { ListEntry } from '../list/anilist-list';
 
-import type { ComingItem, PlanPiece, Recommendations, Suggestion, WaitingItem } from './recommend';
+import {
+  listedPlanLength,
+  type ComingItem,
+  type PlanPiece,
+  type Recommendations,
+  type Suggestion,
+  type WaitingItem,
+} from './recommend';
 
 /** The mood alternatives of the page (OUT-2, decided 2026-12-05). The limits are tuned at the G5 comparison. */
 export const BINGE_MIN_EPISODES = 24;
@@ -66,14 +73,13 @@ export function buildNextView(result: Recommendations): NextView {
 }
 
 /**
- * The watch order on the main card. A long franchise (ONE PIECE) has dozens of movies and specials that are not in
- * the list; those after the start piece are only counted, so the card stays short. Missing pieces before the start
- * stay listed: they are gaps to fill first.
+ * The watch order on the main card, up to the last piece in the list. A long franchise (ONE PIECE) has dozens of
+ * movies and specials that are not in the list; those after the last listed piece are only counted, so the card
+ * stays short. Missing pieces before it stay listed: they are gaps to watch. The length counts the same pieces.
  */
 export function watchOrder(s: Suggestion): { pieces: PlanPiece[]; moreMissing: number } {
-  const start = s.plan.findIndex((p) => p.mediaId === s.entry.media.id);
-  const pieces = s.plan.filter((p, i) => !p.missing || i < start);
-  return { pieces, moreMissing: s.plan.length - pieces.length };
+  const shown = listedPlanLength(s.plan);
+  return { pieces: s.plan.slice(0, shown), moreMissing: s.plan.length - shown };
 }
 
 /** At most 4 short lines, strongest first: taste, where the user stands in the franchise, length, AniList. */
@@ -88,13 +94,16 @@ export function reasonsFor(s: Suggestion): string[] {
     lines.push(
       progress > 0
         ? `You are on episode ${progress}${s.entry.media.episodes ? ` of ${s.entry.media.episodes}` : ''}`
-        : `Next in a franchise you rated ${s.franchiseScore}`,
+        : s.franchiseScore > 0
+          ? `Next in a franchise you rated ${s.franchiseScore}`
+          : 'Next in a franchise you have watched',
     );
   } else if (s.kind === 'rewatch') {
     const finished = s.lastCompletedAt
       ? `, last part finished ${s.lastCompletedEstimated ? 'about ' : ''}${dayLabel(s.lastCompletedAt)}`
       : '';
-    lines.push(`You rated this franchise ${s.franchiseScore}${finished}: rewatch from the start, then the new part`);
+    const rated = s.franchiseScore > 0 ? `You rated this franchise ${s.franchiseScore}` : 'You watched this franchise';
+    lines.push(`${rated}${finished}: rewatch from the start, then the new part`);
   } else {
     lines.push('New to you: nothing of this franchise watched yet');
   }
@@ -103,8 +112,9 @@ export function reasonsFor(s: Suggestion): string[] {
   return lines.slice(0, 4);
 }
 
-/** "52 episodes · about 21 h"; a "+" when a piece has no episode count yet. */
+/** "52 episodes · about 21 h"; a "+" when a piece has no episode count yet (an airing series, say). */
 export function lengthLabel(s: Suggestion): string {
+  if (!s.episodesKnown && s.episodes === 0) return 'Length not known yet';
   const episodes = `${s.episodes}${s.episodesKnown ? '' : '+'} episode${s.episodes === 1 && s.episodesKnown ? '' : 's'}`;
   if (s.minutes === null || s.minutes <= 0) return episodes;
   const time = s.minutes < 90 ? `${s.minutes} min` : `${Math.round(s.minutes / 60)} h`;
@@ -114,4 +124,30 @@ export function lengthLabel(s: Suggestion): string {
 /** "10 Jun 2027", in UTC like the rules. */
 export function dayLabel(date: Date): string {
   return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+/**
+ * Names for the page: English first, like search. Namesakes get the year and format, then the media id if still
+ * the same, the way the list's picker tells them apart.
+ */
+export function titleLabels(entries: readonly ListEntry[]): Map<number, string> {
+  const unique = [...new Map(entries.map((entry) => [entry.media.id, entry.media])).values()];
+  const names = unique.map((media) => media.title.english || media.title.romaji || `Anime #${media.id}`);
+  const count = (list: string[]) => list.reduce((m, n) => m.set(n, (m.get(n) ?? 0) + 1), new Map<string, number>());
+  const nameCount = count(names);
+  const qualified = unique.map((media, i) => {
+    if (nameCount.get(names[i]) === 1) return names[i];
+    const format = media.format === 'MOVIE' ? 'Movie' : media.format?.replaceAll('_', ' ');
+    const details = [media.seasonYear, format].filter(Boolean).join(', ');
+    return details ? `${names[i]} (${details})` : names[i];
+  });
+  const qualifiedCount = count(qualified);
+  return new Map(
+    unique.map((media, i) => [
+      media.id,
+      nameCount.get(names[i]) === 1 || qualifiedCount.get(qualified[i]) === 1
+        ? qualified[i]
+        : `${qualified[i]} #${media.id}`,
+    ]),
+  );
 }

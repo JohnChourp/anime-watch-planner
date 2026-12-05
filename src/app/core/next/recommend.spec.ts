@@ -153,6 +153,24 @@ describe('recommend', () => {
     expect(pick.episodes).toBe(37);
   });
 
+  it('FR-6: missing pieces after the last listed one do not count in the length', () => {
+    const entries = [
+      testEntry({
+        id: 1,
+        status: 'CURRENT',
+        progress: 2,
+        relations: [
+          rel(2, 'SEQUEL', 2021, { episodes: 1, format: 'MOVIE' }),
+          rel(3, 'SIDE_STORY', 2022, { episodes: 1 }),
+        ],
+      }),
+    ];
+    const [pick] = run(entries).ranked;
+    expect(pick.plan.map((p) => p.missing)).toEqual([false, true, true]);
+    expect(pick.episodes).toBe(10);
+    expect(pick.minutes).toBe(240);
+  });
+
   it('ranks by taste: liked genres first', () => {
     const result = run([
       testEntry({ id: 10, status: 'COMPLETED', score: 10, genres: ['Action'] }),

@@ -18,11 +18,13 @@ function render(entries: ListEntry[] | null): HTMLElement {
 
 describe('NextPage', () => {
   it('shows the main pick with its reasons, the moods, and the Waiting, Coming and Cleanup lists', () => {
+    // Relative to today, like the page itself, so the item stays under the 2-year rule whenever the test runs.
+    const thisYear = new Date().getUTCFullYear();
     const page = render([
       testEntry({ id: 10, status: 'COMPLETED', score: 10, genres: ['Sports'] }),
       testEntry({ id: 1, genres: ['Sports'], averageScore: 95 }),
       testEntry({ id: 2, episodes: 50 }),
-      testEntry({ id: 3, status: 'COMPLETED', score: 9, completed: [2026, 6, 1], relations: [rel(4, 'SEQUEL')] }),
+      testEntry({ id: 3, status: 'COMPLETED', score: 9, completed: [thisYear, 1, 1], relations: [rel(4, 'SEQUEL')] }),
       testEntry({ id: 4, relations: [rel(3, 'PREQUEL'), rel(5, 'SUMMARY')] }),
       testEntry({ id: 5, format: 'MOVIE' }),
       testEntry({ id: 6, mediaStatus: 'NOT_YET_RELEASED' }),
@@ -33,7 +35,9 @@ describe('NextPage', () => {
     expect(main?.textContent).toContain('You rate Sports 10.0 on average');
     expect(main?.textContent).toContain('AniList users rate it 95%');
     expect(page.querySelector('.alternatives')?.textContent).toContain('A big binge');
-    expect(page.querySelector('[aria-label="Waiting"]')?.textContent).toContain('Opens 1 Jun 2028 · 2-year rule');
+    expect(page.querySelector('[aria-label="Waiting"]')?.textContent).toContain(
+      `Opens 1 Jan ${thisYear + 2} · 2-year rule`,
+    );
     expect(page.querySelector('[aria-label="Coming"]')?.textContent).toContain('Not released yet');
     expect(page.querySelector('[aria-label="Cleanup"]')?.textContent).toContain('Anime 5');
     expect(page.querySelector('.credit')?.textContent).toContain('Rules version 1');

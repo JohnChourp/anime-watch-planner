@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { IonBackButton, IonButtons, IonContent, IonHeader, IonTitle, IonToolbar } from '@ionic/angular';
 
 import type { ListEntry } from '../../core/list/anilist-list';
 import { ListService } from '../../core/list/list.service';
-import { buildNextView, dayLabel, lengthLabel, MOOD_LABELS } from '../../core/next/next-view';
+import { buildNextView, dayLabel, lengthLabel, MOOD_LABELS, titleLabels } from '../../core/next/next-view';
 import { recommend, type PlanPiece, type Suggestion } from '../../core/next/recommend';
 import { DEFAULT_RULE_SETTINGS } from '../../core/next/rule-settings';
 
@@ -26,18 +26,35 @@ const KIND_LABELS: Record<Suggestion['kind'], string> = {
 })
 export class NextPage {
   protected readonly list = inject(ListService);
-  /** Today's real date (IN-4); the configurable rules use the operator's defaults until the settings page (5.6). */
+  /** Today's real date (IN-4), taken again each time the page opens, so a date that passed unlocks its item. */
+  private readonly today = signal(new Date());
+  /** The configurable rules use the operator's defaults until the settings page (5.6). */
   protected readonly view = computed(() => {
     const entries = this.list.entries();
-    return entries ? buildNextView(recommend(entries, new Date(), DEFAULT_RULE_SETTINGS)) : null;
+    return entries ? buildNextView(recommend(entries, this.today(), DEFAULT_RULE_SETTINGS)) : null;
+  });
+  private readonly labels = computed(() => {
+    const view = this.view();
+    if (!view) return new Map<number, string>();
+    return titleLabels([
+      ...(view.main ? [view.main.entry] : []),
+      ...view.alternatives.map((alt) => alt.suggestion.entry),
+      ...view.waiting.map((item) => item.entry),
+      ...view.coming.map((item) => item.entry),
+      ...view.cleanup,
+    ]);
   });
   protected readonly moodLabels = MOOD_LABELS;
   protected readonly kindLabels = KIND_LABELS;
   protected readonly dayLabel = dayLabel;
   protected readonly lengthLabel = lengthLabel;
 
+  ionViewWillEnter(): void {
+    this.today.set(new Date());
+  }
+
   protected title(entry: ListEntry): string {
-    return entry.media.title.english || entry.media.title.romaji || `Anime #${entry.media.id}`;
+    return this.labels().get(entry.media.id) ?? `Anime #${entry.media.id}`;
   }
 
   protected pieceTitle(piece: PlanPiece): string {
