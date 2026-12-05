@@ -110,6 +110,8 @@ export function recommend(
     const franchiseScore = scores.length ? round1(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
 
     const available: FranchiseItem[] = [];
+    // A piece watched week by week keeps its franchise "in progress" for the other pieces (FR-1, FR-3).
+    let airingHere = false;
     for (const item of items) {
       const entry = item.entry;
       if (!entry || !CANDIDATE_STATUSES.has(entry.status)) continue;
@@ -118,33 +120,33 @@ export function recommend(
         result.skippedRecaps.push(entry);
         continue;
       }
-      const watching = entry.progress > 0 || (entry.status === 'CURRENT' && !settings.backlogIsPlanning); // IN-3
+      const watching = isWatching(entry, settings);
       // AV-1: not released yet goes only to Coming.
       if (entry.media.status === 'NOT_YET_RELEASED') {
         result.coming.push({ entry, rule: 'AV-1' });
         continue;
       }
-      // AV-2: still airing waits, unless the user already watches it weekly; that one is listed apart.
-      if (entry.media.status === 'RELEASING') {
-        if (watching) {
+      // AV-2: still airing waits, unless the user watches it week by week (Watching): that one is listed apart,
+      // never the main pick. A paused one waits too. With AV-2 off, airing makes no difference.
+      if (entry.media.status === 'RELEASING' && settings.waitForReleasing) {
+        if (watching && entry.status === 'CURRENT') {
           result.airing.push(entry);
-          continue;
-        }
-        if (settings.waitForReleasing) {
+          airingHere = true;
+        } else {
           result.coming.push({ entry, rule: 'AV-2' });
-          continue;
         }
+        continue;
       }
       available.push(item);
     }
     // FR-1: the franchise is one suggestion, from the piece the user is watching, else its first open piece;
     // without FR-1, every open piece is one. A forgotten Planning season never hides the one in progress.
-    const inProgress = available.find((item) => (item.entry?.progress ?? 0) > 0);
+    const inProgress = available.find((item) => isWatching(item.entry as ListEntry, settings));
     const starts = settings.wholeFranchise ? [inProgress ?? available[0]].filter((item) => !!item) : available;
 
     for (const start of starts) {
       const entry = start.entry as ListEntry;
-      const started = entry.progress > 0;
+      const started = isWatching(entry, settings) || airingHere;
       // OUT-3: a held franchise lists every open piece it holds back, not only the first (G5 comparison).
       const held = (settings.wholeFranchise ? available : [start]).map((item) => item.entry as ListEntry);
       // DF-1 overrides FR-3 both ways; FR-3 only holds back what the user has not started.
@@ -208,23 +210,22 @@ export function recommend(
     }
   }
 
-  result.ranked = rank(result.ranked);
+  result.ranked = rank(result.ranked, settings);
   result.waiting.sort((a, b) => a.unlocksAt.getTime() - b.unlocksAt.getTime() || a.entry.media.id - b.entry.media.id);
   result.coming.sort((a, b) => a.entry.media.id - b.entry.media.id);
   return result;
 }
 
-/** Started pieces first, then the rest by taste (rankByTaste). */
-function rank(suggestions: Suggestion[]): Suggestion[] {
-  // FR-1: finish what is started first (G5 comparison, 2026-12-05), best taste fit first among them.
-  const started = suggestions
-    .filter(isStarted)
-    .sort((a, b) => b.value - a.value || a.entry.media.id - b.entry.media.id);
-  return [...started, ...rankByTaste(suggestions.filter((s) => !isStarted(s)))];
+/** FR-1: what the user is watching comes first (G5 comparison, 2026-12-05); each group is ranked by rankByTaste. */
+function rank(suggestions: Suggestion[], settings: RuleSettings): Suggestion[] {
+  const started = suggestions.filter((s) => isWatching(s.entry, settings));
+  const rest = suggestions.filter((s) => !isWatching(s.entry, settings));
+  return [...rankByTaste(started), ...rankByTaste(rest)];
 }
 
-function isStarted(s: Suggestion): boolean {
-  return s.entry.progress > 0;
+/** IN-3: episodes watched, or Watching at 0 episodes when the user does not treat that as a backlog. */
+function isWatching(entry: ListEntry, settings: RuleSettings): boolean {
+  return entry.progress > 0 || (entry.status === 'CURRENT' && !settings.backlogIsPlanning);
 }
 
 /**
