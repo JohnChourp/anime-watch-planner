@@ -15,7 +15,7 @@ export interface AccountFileFormat<T> {
 
 /**
  * One small JSON file per AniList account on the device, for data that has no other copy (deferrals of 5.7, content
- * marks of 5.9). Only a missing file means "empty". A damaged file is kept aside under another name, so a new save
+ * marks of 5.9, rule settings of 5.6). Only a missing file means "empty". A damaged file is kept aside under another name, so a new save
  * never overwrites it. A file that cannot be read now is left alone, and nothing is written until it can be. Writes
  * run one at a time, each from the latest saved state, through a temporary file and a rename (review of app PR #18).
  * Create it in an injection context: it watches the shown account.

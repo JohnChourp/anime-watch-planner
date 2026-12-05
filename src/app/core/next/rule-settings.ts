@@ -12,7 +12,7 @@ export const AVERAGE_SCORE_SHARE: Record<AverageScoreWeight, number> = { off: 0,
 
 /**
  * The configurable rules (RECOMMENDATION-RULES.md, decided at G5). The fixed rules are code, not settings.
- * Until the settings page (task 5.6) exists, every user gets DEFAULT_RULE_SETTINGS.
+ * Each user sets them on the Rules page (task 5.6, RuleSettingsService); without a saved value, DEFAULT_RULE_SETTINGS.
  */
 export interface RuleSettings {
   /** IN-3: Watching with 0 episodes is a backlog item, like Planning. */

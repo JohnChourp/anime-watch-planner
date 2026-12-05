@@ -4,6 +4,9 @@
       <ion-back-button defaultHref="/home" text="List"></ion-back-button>
     </ion-buttons>
     <ion-title>What next</ion-title>
+    <ion-buttons slot="end">
+      <ion-button routerLink="/settings" aria-label="Your rules">Rules</ion-button>
+    </ion-buttons>
   </ion-toolbar>
 </ion-header>
 
@@ -18,6 +21,11 @@
     <p class="hint" role="alert">
       Your marks (main story, filler and the rest) could not be read on this device, so AniList's roles are used now.
       The app tries again each time you open this page.
+    </p>
+    } @if (rules.readFailed()) {
+    <p class="hint" role="alert">
+      Your rules could not be read on this device, so the defaults are used now. The app tries again each time you open
+      this page.
     </p>
     } @if (markError(); as error) {
     <p class="hint" role="alert">{{ error }}</p>
@@ -204,7 +212,9 @@
       </ul>
     </details>
     }
-    <p class="credit">Rules version {{ view.rulesetVersion }} · data from AniList</p>
+    <p class="credit">
+      Rules version {{ view.rulesetVersion }}{{ rules.custom() ? ' · your settings' : '' }} · data from AniList
+    </p>
     } @else if (!list.entries()) {
     <p class="hint">Load your list on the List page first.</p>
     }

@@ -1,0 +1,43 @@
+/* The Rules page (task 5.6). */
+
+.rules {
+  width: min(100%, 36rem);
+  margin: 0 auto;
+  /* The last button stays above the phone's gesture bar (checked on the operator's phone). */
+  padding: var(--app-space-4) var(--app-space-4) calc(var(--app-space-6) + var(--ion-safe-area-bottom, 0px));
+}
+
+.lead,
+.hint {
+  margin: 0 0 var(--app-space-4);
+  color: var(--ion-color-medium);
+  font-size: var(--app-font-body);
+}
+
+.hint {
+  text-align: center;
+}
+
+ion-list {
+  margin-bottom: var(--app-space-4);
+}
+
+ion-list-header h2 {
+  margin: 0;
+  font-size: var(--app-font-body);
+  font-weight: 600;
+}
+
+ion-note {
+  display: block;
+  margin-top: var(--app-space-1);
+  font-size: var(--app-font-caption);
+}
+
+ion-segment {
+  margin: var(--app-space-2) 0;
+}
+
+ion-button {
+  margin-top: var(--app-space-2);
+}

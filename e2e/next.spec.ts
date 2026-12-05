@@ -204,3 +204,47 @@ test('marks a side story filler: it leaves the plan for Cleanup, stays after a r
   await expect(cleanup).toBeHidden();
   await expect(main.getByRole('button', { name: 'Extra OVA: Side story, from AniList. Change' })).toBeVisible();
 });
+
+test('turns the 2-year rule off on the Rules page, keeps it after a reload, and goes back to defaults (5.6)', async ({
+  page,
+}) => {
+  const thisYear = new Date().getUTCFullYear();
+  const entries = [
+    entry(4, 'Season One', 'COMPLETED', {
+      score: 9,
+      completedAt: date(thisYear, 1, 1),
+      relations: [sequel('SEQUEL', 5, 'Season Two')],
+    }),
+    entry(5, 'Season Two', 'PLANNING', { relations: [sequel('PREQUEL', 4, 'Season One')] }),
+  ];
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    const { query } = route.request().postDataJSON();
+    if (query.includes('Viewer')) return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
+    return route.fulfill({
+      json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries }] } } },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'What to watch next' }).click();
+  const main = page.getByRole('article', { name: 'Main pick' });
+  await expect(page.getByRole('list', { name: 'Waiting' })).toContainText('Season Two');
+  await expect(main).toBeHidden();
+
+  await page.getByRole('link', { name: 'Your rules' }).click();
+  await page.locator('ion-select', { hasText: 'Wait before the next season' }).click();
+  await page.locator('ion-popover').getByRole('radio', { name: 'Off' }).click();
+  await expect(page.getByRole('button', { name: /Wait before the next season.*, Off$/ })).toBeVisible();
+  await page.getByRole('button', { name: 'What next' }).click();
+  await expect(main.getByRole('heading', { name: 'Season Two' })).toBeVisible();
+  await expect(page.getByText('Rules version 4 · your settings')).toBeVisible();
+
+  await page.reload();
+  await expect(main.getByRole('heading', { name: 'Season Two' })).toBeVisible();
+  await page.getByRole('link', { name: 'Your rules' }).click();
+  await page.getByRole('button', { name: 'Back to defaults' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Reset' }).click();
+  await expect(page.getByRole('button', { name: 'Back to defaults' })).toBeDisabled();
+  await page.getByRole('button', { name: 'What next' }).click();
+  await expect(page.getByRole('list', { name: 'Waiting' })).toContainText('Season Two');
+  await expect(page.getByText('Rules version 4 · data from AniList')).toBeVisible();
+});

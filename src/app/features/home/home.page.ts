@@ -224,7 +224,10 @@ function itemName(item: FranchiseItem, name: (title: Title) => string | null): s
   return name(item.title) || `Anime #${item.mediaId}`;
 }
 
-/** "Recap" or "Filler": the roles that leave the plan (CT-1); the others are not named on the list. */
+/**
+ * "Recap" or "Filler": names the role only, whether or not the user leaves them out of the plan (CT-1, a setting since
+ * task 5.6); the other roles are not named on the list.
+ */
 function leftOutTag(role: FranchiseItem['role']): string {
   return role === 'recap' ? 'Recap' : role === 'filler' ? 'Filler' : '';
 }
