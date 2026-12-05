@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
+  ActionSheetController,
   AlertController,
   IonBackButton,
   IonButton,
@@ -17,6 +18,7 @@ import { groupFranchises, type ContentRole, type Franchise } from '../../core/li
 import { ListService } from '../../core/list/list.service';
 import { ContentMarksService, type ContentMark } from '../../core/next/content-marks.service';
 import { DeferralService, fromDay } from '../../core/next/deferral.service';
+import { FeedbackService, NOT_NOW_DAYS, type FeedbackPlace } from '../../core/next/feedback.service';
 import { buildNextView, dayLabel, lengthLabel, MOOD_LABELS, titleLabels } from '../../core/next/next-view';
 import {
   arrangeFranchise,
@@ -107,7 +109,10 @@ export class NextPage {
   protected readonly marksService = inject(ContentMarksService);
   /** The user's values for the configurable rules (task 5.6); the operator's defaults until changed. */
   protected readonly rules = inject(RuleSettingsService);
+  /** "Not now", "Not interested" and "Already watched" (FB-1, task 5.8). */
+  protected readonly feedback = inject(FeedbackService);
   private readonly alerts = inject(AlertController);
+  private readonly sheets = inject(ActionSheetController);
   /** Today's real date (IN-4), taken again each time the page opens, so a date that passed unlocks its item. */
   private readonly today = signal(new Date());
   private readonly franchises = computed(() => {
@@ -120,8 +125,9 @@ export class NextPage {
     const deferrals = this.deferralService.deferrals();
     const marks = this.marksService.marks();
     const settings = this.rules.settings();
-    return entries && deferrals && marks && settings
-      ? buildNextView(recommend(entries, this.today(), settings, deferrals, marks))
+    const hidden = this.feedback.hidden();
+    return entries && deferrals && marks && settings && hidden
+      ? buildNextView(recommend(entries, this.today(), settings, deferrals, marks, hidden))
       : null;
   });
   private readonly labels = computed(() => {
@@ -135,6 +141,7 @@ export class NextPage {
       ...view.coming.map((item) => item.entry),
       ...view.airing,
       ...view.cleanup.map((item) => item.entry),
+      ...view.hidden.map((item) => item.entry),
     ]);
   });
   /** Each franchise's saved deferrals, looked up once per change rather than once per row. */
@@ -155,6 +162,8 @@ export class NextPage {
   protected readonly message = signal<string | null>(null);
   /** A mark that could not be saved, said on the page (task 5.9). */
   protected readonly markError = signal<string | null>(null);
+  /** Feedback that could not be saved, here or on AniList (task 5.8). */
+  protected readonly feedbackError = signal<string | null>(null);
   /** Skipping every piece still to watch would leave the deferral nowhere on the page to edit it (review of #18). */
   protected readonly skipsAll = computed(() => {
     const open = this.editor()?.pieces.filter((piece) => piece.open) ?? [];
@@ -175,7 +184,94 @@ export class NextPage {
     this.deferralService.retry();
     this.marksService.retry();
     this.rules.retry();
+    this.feedback.retry();
     this.markError.set(null);
+    this.feedbackError.set(null);
+  }
+
+  /** The menu of FB-1 (decision Α): "Not now", "Not interested", "Already watched". */
+  protected async notForMe(s: Suggestion, place: FeedbackPlace): Promise<void> {
+    const title = this.title(s.entry);
+    const sheet = await this.sheets.create({
+      header: title,
+      buttons: [
+        { text: `Not now (${NOT_NOW_DAYS} days)`, data: 'not-now' },
+        { text: 'Not interested', data: 'not-interested' },
+        { text: 'Already watched', data: 'already-watched' },
+        { text: 'Cancel', role: 'cancel' },
+      ],
+    });
+    // Where it stood now, before the page can change under the open menu (review of #21).
+    const where = { place, rank: this.rankOf(s) };
+    await sheet.present();
+    const { data } = await sheet.onDidDismiss();
+    this.feedbackError.set(null);
+    if (data === 'already-watched') return this.alreadyWatched(s, title, where);
+    if (data !== 'not-now' && data !== 'not-interested') return;
+    try {
+      await this.feedback.hide(data, s.entry.media.id, this.franchiseIds(s.franchiseKey), where);
+    } catch {
+      this.feedbackError.set('Could not save this on the device. Try again.');
+    }
+  }
+
+  /** Suggests a "Not now" or "Not interested" franchise again. */
+  protected async suggestAgain(entry: ListEntry, franchiseKey: number): Promise<void> {
+    this.feedbackError.set(null);
+    try {
+      await this.feedback.undo(entry.media.id, this.franchiseIds(franchiseKey));
+    } catch {
+      this.feedbackError.set('Could not save this on the device. Try again.');
+    }
+  }
+
+  /** Decision Δ: asks, then marks the suggested anime Completed on AniList; the press is logged on the device. */
+  private async alreadyWatched(
+    s: Suggestion,
+    title: string,
+    where: { place: FeedbackPlace; rank: number | null },
+  ): Promise<void> {
+    const entry = s.entry;
+    const episodes = entry.media.episodes;
+    // With a known count the last episode goes with the status, as the +1 of the last episode does (review of #21).
+    const atEnd = episodes != null && episodes > 0;
+    const alert = await this.alerts.create({
+      header: 'Already watched?',
+      message: atEnd
+        ? `${title} becomes Completed on AniList, at episode ${episodes} of ${episodes}.`
+        : `${title} becomes Completed on AniList.`,
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        { text: 'Mark Completed', role: 'confirm' },
+      ],
+    });
+    await alert.present();
+    const { role } = await alert.onDidDismiss();
+    if (role !== 'confirm') return;
+    const id = entry.id;
+    if (atEnd) await this.list.changeProgress(id, episodes, 'COMPLETED');
+    else await this.list.changeStatus(id, 'COMPLETED');
+    const saved = this.list.entries()?.find((item) => item.id === id);
+    if (saved?.status !== 'COMPLETED' || (atEnd && saved.progress !== episodes)) {
+      this.feedbackError.set(`${title} could not be marked Completed on AniList. Try again.`);
+      return;
+    }
+    // AniList has the change; only the log is missing if this fails, so the page says nothing.
+    await this.feedback.watched(s.entry.media.id, where).catch(() => undefined);
+  }
+
+  /** Where the suggestion stood in the rules' order, 1 = best; null for a "Not now" one. */
+  private rankOf(s: Suggestion): number | null {
+    const index = this.view()?.ranked.indexOf(s) ?? -1;
+    return index < 0 ? null : index + 1;
+  }
+
+  private franchiseIds(franchiseKey: number): number[] {
+    return (
+      this.franchises()
+        .get(franchiseKey)
+        ?.items.map((item) => item.mediaId) ?? []
+    );
   }
 
   /** "Recap, not needed (AniList calls it a summary or compilation)", or "(you marked it filler)". */

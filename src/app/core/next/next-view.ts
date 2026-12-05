@@ -3,6 +3,7 @@ import type { ListEntry } from '../list/anilist-list';
 import {
   listedPlanLength,
   type ComingItem,
+  type HiddenItem,
   type LeftOutItem,
   type PlanPiece,
   type Recommendations,
@@ -38,8 +39,13 @@ export interface NextView {
   watchOrder: PlanPiece[];
   moreMissing: number;
   alternatives: Alternative[];
-  /** The other suggestions, best first, so any of them can be deferred (task 5.7, approved 2026-12-05). */
+  /** The other suggestions, best first, so any of them can be deferred (task 5.7, approved 2026-12-05); the ones the
+   * user said "Not now" to come last (FB-1, task 5.8). */
   more: Suggestion[];
+  /** The order of the rules, best first: where a suggestion stood when the user gave feedback (task 5.8, Ε). */
+  ranked: Suggestion[];
+  /** "Not interested" franchises, so they can be suggested again (FB-1). */
+  hidden: HiddenItem[];
   waiting: WaitingItem[];
   coming: ComingItem[];
   /** Watched week by week while it airs (AV-2); never the main pick. */
@@ -75,7 +81,9 @@ export function buildNextView(result: Recommendations): NextView {
     watchOrder: order.pieces,
     moreMissing: order.moreMissing,
     alternatives,
-    more: rest.filter((s) => !used.has(s)),
+    more: [...rest.filter((s) => !used.has(s)), ...result.notNow],
+    ranked: result.ranked,
+    hidden: result.hidden,
     waiting: result.waiting,
     coming: result.coming,
     airing: result.airing,

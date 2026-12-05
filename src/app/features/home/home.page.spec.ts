@@ -83,7 +83,7 @@ describe('HomePage sign out (G4)', () => {
     expect(alerts.create).toHaveBeenCalledWith(
       expect.objectContaining({
         header: 'Sign out?',
-        message: expect.stringContaining('Your deferrals and marks stay on this device.'),
+        message: expect.stringContaining('Your deferrals, marks, rules and feedback stay on this device.'),
         backdropDismiss: false,
       }),
     );

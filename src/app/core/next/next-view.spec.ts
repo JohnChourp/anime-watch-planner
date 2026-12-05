@@ -51,6 +51,19 @@ describe('buildNextView', () => {
     expect(view.more.length + shown.size).toBe(7);
   });
 
+  it('puts the "Not now" suggestions last under More, never as the main pick (5.8)', () => {
+    const entries = [1, 2].map((id) => testEntry({ id, episodes: 12 }));
+    const until = new Date(Date.UTC(2027, 0, 4));
+    const result = recommend(entries, now, DEFAULT_RULE_SETTINGS, [], new Map(), [
+      { mediaId: 1, choice: 'not-now', until },
+      { mediaId: 2, choice: 'not-now', until },
+    ]);
+    const view = buildNextView(result);
+    expect(view.main).toBeNull();
+    expect(view.more.map((s) => s.entry.media.id).sort()).toEqual([1, 2]);
+    expect(view.ranked).toEqual([]);
+  });
+
   it('leaves out a mood with no suggestion, and lists recaps for cleanup', () => {
     const entries = [
       testEntry({ id: 1, episodes: 12, relations: [rel(2, 'SUMMARY')] }),

@@ -27,6 +27,13 @@
       Your rules could not be read on this device, so the defaults are used now. The app tries again each time you open
       this page.
     </p>
+    } @if (feedback.readFailed()) {
+    <p class="hint" role="alert">
+      Your "Not now" and "Not interested" choices could not be read on this device, so they are not used now. The app
+      tries again each time you open this page.
+    </p>
+    } @if (feedbackError(); as error) {
+    <p class="hint" role="alert">{{ error }}</p>
     } @if (markError(); as error) {
     <p class="hint" role="alert">{{ error }}</p>
     } @if (view(); as view) { @if (view.main; as main) {
@@ -86,9 +93,19 @@
         +{{ view.moreMissing }} later {{ view.moreMissing === 1 ? 'piece' : 'pieces' }} not in your list
       </p>
       }
-      <ion-button class="defer" fill="outline" size="small" (click)="openEditor(main.entry, main.franchiseKey)">
-        {{ deferred(main.franchiseKey) ? 'Edit deferral' : 'Defer' }}
-      </ion-button>
+      <div class="actions">
+        <ion-button class="defer" fill="outline" size="small" (click)="openEditor(main.entry, main.franchiseKey)">
+          {{ deferred(main.franchiseKey) ? 'Edit deferral' : 'Defer' }}
+        </ion-button>
+        <ion-button
+          class="defer"
+          fill="clear"
+          size="small"
+          [attr.aria-label]="'Not for me: ' + title(main.entry)"
+          (click)="notForMe(main, 'main')"
+          >Not for me</ion-button
+        >
+      </div>
     </article>
 
     @if (view.alternatives.length) {
@@ -103,42 +120,76 @@
         } @else {
         <p class="meta">{{ kindLabels[alt.suggestion.kind] }} · {{ lengthLabel(alt.suggestion) }}</p>
         }
-        <ion-button
-          class="defer"
-          fill="clear"
-          size="small"
-          (click)="openEditor(alt.suggestion.entry, alt.suggestion.franchiseKey)"
-        >
-          {{ deferred(alt.suggestion.franchiseKey) ? 'Edit deferral' : 'Defer' }}
-        </ion-button>
+        <div class="actions">
+          <ion-button
+            class="defer"
+            fill="clear"
+            size="small"
+            (click)="openEditor(alt.suggestion.entry, alt.suggestion.franchiseKey)"
+          >
+            {{ deferred(alt.suggestion.franchiseKey) ? 'Edit deferral' : 'Defer' }}
+          </ion-button>
+          <ion-button
+            class="defer"
+            fill="clear"
+            size="small"
+            [attr.aria-label]="'Not for me: ' + title(alt.suggestion.entry)"
+            (click)="notForMe(alt.suggestion, alt.mood)"
+            >Not for me</ion-button
+          >
+        </div>
       </li>
       }
     </ul>
-    } @if (view.more.length) {
+    } } @else { @if (view.more.length) {
+    <p class="hint">Everything left is set to "Not now": see More suggestions below.</p>
+    } @else {
+    <p class="hint">Nothing to suggest yet: add anime to Planning, or wait for what is listed below.</p>
+    } } @if (view.more.length) {
     <details>
       <summary>
         <h3>More suggestions <span class="count">{{ view.more.length }}</span></h3>
       </summary>
       <ul class="rows" aria-label="More suggestions">
         @for (s of view.more; track s.entry.id) {
-        <li class="with-action">
+        <li>
           <span class="text">
             <span class="name">{{ title(s.entry) }}</span>
-            <span class="meta">{{ kindLabels[s.kind] }} · {{ lengthLabel(s) }}</span>
+            <span class="meta"
+              >{{ kindLabels[s.kind] }} · {{ lengthLabel(s) }}{{ s.notNowUntil ? ' · not now until ' +
+              dayLabel(s.notNowUntil) : '' }}</span
+            >
           </span>
-          <ion-button
-            fill="clear"
-            size="small"
-            [attr.aria-label]="(deferred(s.franchiseKey) ? 'Edit deferral of ' : 'Defer ') + title(s.entry)"
-            (click)="openEditor(s.entry, s.franchiseKey)"
-            >{{ deferred(s.franchiseKey) ? 'Edit' : 'Defer' }}</ion-button
-          >
+          <span class="buttons">
+            <ion-button
+              fill="clear"
+              size="small"
+              [attr.aria-label]="(deferred(s.franchiseKey) ? 'Edit deferral of ' : 'Defer ') + title(s.entry)"
+              (click)="openEditor(s.entry, s.franchiseKey)"
+              >{{ deferred(s.franchiseKey) ? 'Edit' : 'Defer' }}</ion-button
+            >
+            @if (s.notNowUntil) {
+            <ion-button
+              fill="clear"
+              size="small"
+              [attr.aria-label]="'Suggest ' + title(s.entry) + ' again'"
+              (click)="suggestAgain(s.entry, s.franchiseKey)"
+              >Undo</ion-button
+            >
+            } @else {
+            <ion-button
+              fill="clear"
+              size="small"
+              [attr.aria-label]="'Not for me: ' + title(s.entry)"
+              (click)="notForMe(s, 'more')"
+              >Not for me</ion-button
+            >
+            }
+          </span>
         </li>
         }
       </ul>
     </details>
-    } } @else {
-    <p class="hint">Nothing to suggest yet: add anime to Planning, or wait for what is listed below.</p>
     } @if (view.airing.length) {
     <h3>Airing weekly <span class="count">{{ view.airing.length }}</span></h3>
     <ul class="rows" aria-label="Airing weekly">
@@ -206,6 +257,29 @@
             [attr.aria-label]="roleAction(leftOutPiece(item))"
             (click)="changeRole(leftOutPiece(item))"
             >Change</ion-button
+          >
+        </li>
+        }
+      </ul>
+    </details>
+    } @if (view.hidden.length) {
+    <details>
+      <summary>
+        <h3>Hidden by you <span class="count">{{ view.hidden.length }}</span></h3>
+      </summary>
+      <ul class="rows" aria-label="Hidden by you">
+        @for (item of view.hidden; track item.franchiseKey) {
+        <li class="with-action">
+          <span class="text">
+            <span class="name">{{ title(item.entry) }}</span>
+            <span class="meta">Not interested</span>
+          </span>
+          <ion-button
+            fill="clear"
+            size="small"
+            [attr.aria-label]="'Suggest ' + title(item.entry) + ' again'"
+            (click)="suggestAgain(item.entry, item.franchiseKey)"
+            >Undo</ion-button
           >
         </li>
         }

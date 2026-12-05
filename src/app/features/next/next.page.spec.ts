@@ -1,16 +1,18 @@
 import { signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { AlertController } from '@ionic/angular';
+import { ActionSheetController, AlertController } from '@ionic/angular';
 
 import type { ListEntry } from '../../core/list/anilist-list';
 import { ListService } from '../../core/list/list.service';
 import { ContentMarksService, type ContentMark } from '../../core/next/content-marks.service';
 import { DeferralService } from '../../core/next/deferral.service';
+import { FeedbackService } from '../../core/next/feedback.service';
 import {
   DEFAULT_RULE_SETTINGS,
   RULESET_VERSION,
   type Deferral,
+  type HiddenFranchise,
   type RuleSettings,
 } from '../../core/next/rule-settings';
 import { RuleSettingsService } from '../../core/next/rule-settings.service';
@@ -31,6 +33,10 @@ interface PageParts {
   toggleSkip(index: number): void;
   changeRole(piece: { mediaId: number; title: string; role: string | null; marked: boolean }): Promise<void>;
   markError(): string | null;
+  feedbackError(): string | null;
+  notForMe(s: unknown, place: string): Promise<void>;
+  suggestAgain(entry: ListEntry, franchiseKey: number): Promise<void>;
+  view(): { main: { entry: ListEntry; franchiseKey: number } | null; more: unknown[] } | null;
   save(): Promise<void>;
   remove(): Promise<void>;
 }
@@ -40,6 +46,32 @@ let deferrals: ReturnType<typeof deferralMock>;
 let alertRole = 'destructive';
 let alertValue: string | undefined;
 let marks: ReturnType<typeof marksMock>;
+let feedback: ReturnType<typeof feedbackMock>;
+let sheetChoice: string | undefined;
+let listEntries: ReturnType<typeof signal<ListEntry[] | null>>;
+let changeStatus: ReturnType<typeof vi.fn>;
+let changeProgress: ReturnType<typeof vi.fn>;
+/** Runs while the "Not for me" menu is open, as a list refresh could. */
+let whileSheetOpen: () => void = () => undefined;
+
+function feedbackMock() {
+  const hidden = signal<readonly HiddenFranchise[] | null>([]);
+  return {
+    hidden,
+    readFailed: signal(false),
+    retry: vi.fn(),
+    hide: vi.fn(async (choice: HiddenFranchise['choice'], mediaId: number, franchise: readonly number[]) =>
+      hidden.update((all) => [
+        ...(all ?? []).filter((h) => !franchise.includes(h.mediaId)),
+        { mediaId, choice, until: choice === 'not-now' ? new Date(Date.UTC(2099, 0, 1)) : null },
+      ]),
+    ),
+    undo: vi.fn(async (_mediaId: number, franchise: readonly number[]) =>
+      hidden.update((all) => (all ?? []).filter((h) => !franchise.includes(h.mediaId))),
+    ),
+    watched: vi.fn(async () => undefined),
+  };
+}
 let rules: {
   settings: ReturnType<typeof signal<Readonly<RuleSettings> | null>>;
   custom: ReturnType<typeof signal<boolean>>;
@@ -88,8 +120,29 @@ function render(entries: ListEntry[] | null, saved: Deferral[] | null = []): HTM
     readFailed: signal(false),
     retry: vi.fn(),
   };
+  feedback = feedbackMock();
+  listEntries = signal(entries);
+  changeStatus = vi.fn(async (id: number, status: string) =>
+    listEntries.update((all) => (all ?? []).map((e) => (e.id === id ? { ...e, status } : e)) as ListEntry[]),
+  );
   TestBed.configureTestingModule({ providers: [provideRouter([])] });
-  TestBed.overrideProvider(ListService, { useValue: { entries: signal(entries) } });
+  changeProgress = vi.fn(async (id: number, progress: number, status: string) => {
+    listEntries.update((all) => (all ?? []).map((e) => (e.id === id ? { ...e, progress, status } : e)) as ListEntry[]);
+    return true;
+  });
+  TestBed.overrideProvider(ListService, { useValue: { entries: listEntries, changeStatus, changeProgress } });
+  TestBed.overrideProvider(FeedbackService, { useValue: feedback });
+  TestBed.overrideProvider(ActionSheetController, {
+    useValue: {
+      create: async () => ({
+        present: async () => undefined,
+        onDidDismiss: async () => {
+          whileSheetOpen();
+          return { data: sheetChoice };
+        },
+      }),
+    },
+  });
   TestBed.overrideProvider(DeferralService, { useValue: deferrals });
   TestBed.overrideProvider(ContentMarksService, { useValue: marks });
   TestBed.overrideProvider(RuleSettingsService, { useValue: rules });
@@ -252,8 +305,9 @@ describe('NextPage', () => {
     const page = render([1, 2, 3, 4, 5, 6].map((id) => testEntry({ id })));
     const more = page.querySelector('[aria-label="More suggestions"]');
     const buttons = [...(more?.querySelectorAll('ion-button') ?? [])];
-    expect(buttons.length).toBe(4); // six, less the main pick and the one "new" mood
+    expect(buttons.length).toBe(8); // six, less the main pick and the one "new" mood; Defer and Not for me each (5.8)
     expect(buttons[0].getAttribute('aria-label')).toMatch(/^Defer Anime \d$/);
+    expect(buttons[1].getAttribute('aria-label')).toMatch(/^Not for me: Anime \d$/);
     expect(more?.textContent).toContain('New · 12 episodes');
   });
   it('refuses to skip every piece still to watch, so the deferral stays somewhere to edit (review of #18)', async () => {
@@ -405,5 +459,113 @@ describe('NextPage', () => {
     expect(page.querySelector('[role="alert"]')?.textContent).toContain('Your deferrals could not be read');
     fixture.componentInstance.ionViewWillEnter();
     expect(deferrals.retry).toHaveBeenCalled();
+  });
+  it('"Not now" moves the main pick to the end of More with its day, and Undo brings it back (5.8)', async () => {
+    const page = render([testEntry({ id: 1, genres: ['Sports'] }), testEntry({ id: 2 })]);
+    const main = parts().view()?.main;
+    expect(main?.entry.media.id).toBe(1);
+    sheetChoice = 'not-now';
+    await parts().notForMe(main, 'main');
+    fixture.detectChanges();
+    expect(feedback.hide).toHaveBeenCalledWith('not-now', 1, [1], { place: 'main', rank: 1 });
+    expect(page.querySelector('.main h2')?.textContent).toBe('Anime 2');
+    const more = page.querySelector('[aria-label="More suggestions"]');
+    expect(more?.textContent).toContain('not now until 1 Jan 2099');
+    expect(more?.querySelector('ion-button[aria-label="Suggest Anime 1 again"]')).not.toBeNull();
+    await parts().suggestAgain(main!.entry, main!.franchiseKey);
+    fixture.detectChanges();
+    expect(page.querySelector('.main h2')?.textContent).toBe('Anime 1');
+    sheetChoice = undefined;
+  });
+
+  it('"Not interested" hides the franchise and lists it under Hidden by you, with Undo (5.8)', async () => {
+    const page = render([testEntry({ id: 1, genres: ['Sports'] }), testEntry({ id: 2 })]);
+    sheetChoice = 'not-interested';
+    await parts().notForMe(parts().view()?.main, 'main');
+    fixture.detectChanges();
+    expect(page.querySelector('.main h2')?.textContent).toBe('Anime 2');
+    expect(page.querySelector('[aria-label="Hidden by you"]')?.textContent).toContain('Anime 1');
+    expect(page.querySelector('[aria-label="More suggestions"]')).toBeNull();
+    sheetChoice = undefined;
+  });
+
+  it('"Already watched" asks, then sends Completed with the last episode to AniList and logs the press (5.8)', async () => {
+    render([testEntry({ id: 1, genres: ['Sports'], status: 'CURRENT', progress: 8 }), testEntry({ id: 2 })]);
+    const main = parts().view()?.main;
+    sheetChoice = 'already-watched';
+    alertRole = 'cancel';
+    await parts().notForMe(main, 'main');
+    expect(changeProgress).not.toHaveBeenCalled();
+    alertRole = 'confirm';
+    await parts().notForMe(main, 'main');
+    expect(changeProgress).toHaveBeenCalledWith(main?.entry.id, 12, 'COMPLETED');
+    expect(feedback.watched).toHaveBeenCalledWith(1, { place: 'main', rank: 1 });
+    sheetChoice = undefined;
+    alertRole = 'destructive';
+  });
+
+  it('sends only the status when AniList has no episode count yet (review of #21)', async () => {
+    render([testEntry({ id: 1, episodes: null })]);
+    sheetChoice = 'already-watched';
+    alertRole = 'confirm';
+    const main = parts().view()?.main;
+    await parts().notForMe(main, 'main');
+    expect(changeStatus).toHaveBeenCalledWith(main?.entry.id, 'COMPLETED');
+    expect(changeProgress).not.toHaveBeenCalled();
+    sheetChoice = undefined;
+    alertRole = 'destructive';
+  });
+
+  it('says so when AniList did not take "Already watched", and logs nothing (5.8)', async () => {
+    render([testEntry({ id: 1, genres: ['Sports'] })]);
+    changeProgress.mockResolvedValueOnce(false);
+    sheetChoice = 'already-watched';
+    alertRole = 'confirm';
+    await parts().notForMe(parts().view()?.main, 'main');
+    expect(parts().feedbackError()).toContain('could not be marked Completed on AniList');
+    expect(feedback.watched).not.toHaveBeenCalled();
+    sheetChoice = undefined;
+    alertRole = 'destructive';
+  });
+
+  it('keeps the place it had when the menu opened, even if the page changes meanwhile (review of #21)', async () => {
+    render([testEntry({ id: 1, genres: ['Sports'] }), testEntry({ id: 2 })]);
+    const main = parts().view()?.main;
+    sheetChoice = 'not-now';
+    whileSheetOpen = () => listEntries.update((all) => [...(all ?? [])]); // a refresh builds a new view
+    await parts().notForMe(main, 'main');
+    expect(feedback.hide).toHaveBeenCalledWith('not-now', 1, [1], { place: 'main', rank: 1 });
+    whileSheetOpen = () => undefined;
+    sheetChoice = undefined;
+  });
+
+  it('says the rest is under "Not now" when nothing else is left to suggest (review of #21)', async () => {
+    const page = render([testEntry({ id: 1 })]);
+    sheetChoice = 'not-now';
+    await parts().notForMe(parts().view()?.main, 'main');
+    fixture.detectChanges();
+    expect(page.querySelector('.main')).toBeNull();
+    expect(page.textContent).toContain('Everything left is set to "Not now"');
+    expect(page.textContent).not.toContain('Nothing to suggest yet');
+    sheetChoice = undefined;
+  });
+
+  it('changes nothing on Cancel, says when feedback cannot be saved, and waits for the saved feedback (5.8)', async () => {
+    const page = render([testEntry({ id: 1 })]);
+    sheetChoice = undefined;
+    await parts().notForMe(parts().view()?.main, 'main');
+    expect(feedback.hide).not.toHaveBeenCalled();
+    feedback.hide.mockRejectedValueOnce(new Error('Disk full'));
+    sheetChoice = 'not-now';
+    await parts().notForMe(parts().view()?.main, 'main');
+    expect(parts().feedbackError()).toBe('Could not save this on the device. Try again.');
+    feedback.readFailed.set(true);
+    feedback.hidden.set(null);
+    fixture.detectChanges();
+    expect(page.querySelector('.main')).toBeNull();
+    expect(page.textContent).toContain('could not be read on this device, so they are not used now');
+    fixture.componentInstance.ionViewWillEnter();
+    expect(feedback.retry).toHaveBeenCalled();
+    sheetChoice = undefined;
   });
 });

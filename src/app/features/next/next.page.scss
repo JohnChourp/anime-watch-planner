@@ -196,3 +196,17 @@ details[open] summary h3::after {
   flex-direction: column;
   min-width: 0;
 }
+
+/* Defer and Not for me side by side (task 5.8). */
+.actions,
+.rows .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-1);
+}
+
+/* A More row keeps its title on full width; its two buttons sit under it, on the right (review of #21). */
+.rows .buttons {
+  align-self: flex-end;
+  margin: calc(-1 * var(--app-space-2)) 0 0;
+}
