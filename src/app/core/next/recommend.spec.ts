@@ -38,20 +38,30 @@ describe('recommend', () => {
     expect(result.coming.map((c) => [c.entry.media.id, c.rule])).toEqual([[1, 'AV-1']]);
   });
 
-  it('AV-2 with IN-3: still airing waits, unless watched weekly; Watching at 0 episodes is a backlog', () => {
+  it('AV-2 with IN-3: still airing waits, unless watched weekly, which is listed apart; Watching at 0 is a backlog', () => {
     const entries = [
       testEntry({ id: 1, status: 'PLANNING', mediaStatus: 'RELEASING' }),
       testEntry({ id: 2, status: 'CURRENT', progress: 0, mediaStatus: 'RELEASING' }),
       testEntry({ id: 3, status: 'CURRENT', progress: 4, mediaStatus: 'RELEASING' }),
     ];
     const result = run(entries);
-    expect(ids(result.ranked)).toEqual([3]);
+    expect(ids(result.ranked)).toEqual([]);
+    expect(result.airing.map((entry) => entry.media.id)).toEqual([3]);
     expect(result.coming.map((c) => [c.entry.media.id, c.rule])).toEqual([
       [1, 'AV-2'],
       [2, 'AV-2'],
     ]);
-    expect(ids(run(entries, { backlogIsPlanning: false }).ranked).sort()).toEqual([2, 3]);
-    expect(ids(run(entries, { waitForReleasing: false }).ranked).sort()).toEqual([1, 2, 3]);
+    expect(run(entries, { backlogIsPlanning: false }).airing.map((entry) => entry.media.id)).toEqual([2, 3]);
+    // AV-2 off: airing makes no difference, so the one being watched is an ordinary candidate and comes first.
+    const off = run(entries, { waitForReleasing: false });
+    expect(ids(off.ranked)).toEqual([3, 1, 2]);
+    expect(off.airing).toEqual([]);
+  });
+
+  it('AV-2: a paused show that still airs waits in Coming, it is not "Airing weekly"', () => {
+    const result = run([testEntry({ id: 1, status: 'PAUSED', progress: 4, mediaStatus: 'RELEASING' })]);
+    expect(result.airing).toEqual([]);
+    expect(result.coming.map((c) => [c.entry.media.id, c.rule])).toEqual([[1, 'AV-2']]);
   });
 
   it('CT-1: a recap (AniList SUMMARY) is never suggested and is listed for cleanup', () => {
@@ -153,6 +163,87 @@ describe('recommend', () => {
     expect(pick.episodes).toBe(37);
   });
 
+  it('FR-1: a piece already started is continued and comes first, even in a franchise with nothing finished', () => {
+    const result = run([
+      testEntry({ id: 10, status: 'COMPLETED', score: 10, genres: ['Action'] }),
+      testEntry({ id: 1, status: 'PLANNING', genres: ['Action'] }),
+      testEntry({ id: 2, status: 'CURRENT', progress: 7, episodes: 20 }),
+    ]);
+    expect(result.ranked.map((s) => [s.entry.media.id, s.kind])).toEqual([
+      [2, 'continue'],
+      [1, 'new'],
+    ]);
+  });
+
+  it('FR-1: a season watched week by week keeps its franchise in progress for the other pieces', () => {
+    const result = run(
+      seasons(
+        { status: 'COMPLETED', score: 9, completed: [2026, 6, 1] },
+        { status: 'CURRENT', progress: 5, mediaStatus: 'RELEASING' },
+        { status: 'PLANNING', format: 'MOVIE', episodes: 1 },
+      ),
+    );
+    expect(result.airing.map((entry) => entry.media.id)).toEqual([2]);
+    expect(result.waiting).toEqual([]);
+    expect(result.ranked.map((s) => [s.entry.media.id, s.kind])).toEqual([[3, 'continue']]);
+  });
+
+  it('FR-2 holds among started pieces too: a franchise scored 10 before one scored 7', () => {
+    const result = run([
+      testEntry({ id: 50, status: 'COMPLETED', score: 10, genres: ['Action'] }),
+      testEntry({ id: 1, status: 'COMPLETED', score: 7, relations: [rel(2, 'SEQUEL')] }),
+      testEntry({ id: 2, status: 'CURRENT', progress: 3, genres: ['Action'], relations: [rel(1, 'PREQUEL')] }),
+      testEntry({ id: 3, status: 'COMPLETED', score: 10, relations: [rel(4, 'SEQUEL')] }),
+      testEntry({ id: 4, status: 'CURRENT', progress: 2, relations: [rel(3, 'PREQUEL')] }),
+    ]);
+    expect(result.ranked[0].value).toBeLessThan(result.ranked[1].value);
+    expect(ids(result.ranked)).toEqual([4, 2]);
+  });
+
+  it('IN-3 off: Watching at 0 episodes counts as started, so it is continued and comes first', () => {
+    const entries = [
+      testEntry({ id: 10, status: 'COMPLETED', score: 10, genres: ['Action'] }),
+      testEntry({ id: 1, status: 'PLANNING', genres: ['Action'] }),
+      testEntry({ id: 2, status: 'CURRENT', progress: 0 }),
+    ];
+    expect(run(entries).ranked.map((s) => [s.entry.media.id, s.kind])).toEqual([
+      [1, 'new'],
+      [2, 'new'],
+    ]);
+    expect(run(entries, { backlogIsPlanning: false }).ranked.map((s) => [s.entry.media.id, s.kind])).toEqual([
+      [2, 'continue'],
+      [1, 'new'],
+    ]);
+  });
+
+  it('OUT-3: a franchise held by the 2-year rule lists every piece it holds back', () => {
+    const result = run(
+      seasons(
+        { status: 'COMPLETED', score: 9, completed: [2026, 6, 1] },
+        { status: 'PLANNING' },
+        { status: 'CURRENT', progress: 0 },
+      ),
+    );
+    expect(result.ranked).toEqual([]);
+    expect(result.waiting.map((w) => [w.entry.media.id, w.unlocksAt.toISOString().slice(0, 10)])).toEqual([
+      [2, '2028-06-01'],
+      [3, '2028-06-01'],
+    ]);
+  });
+
+  it('the suggested piece alone has its own length, without the rewatch or the pieces after it', () => {
+    const [pick] = run(
+      seasons(
+        { status: 'COMPLETED', score: 9, completed: [2023, 1, 1] },
+        { status: 'PLANNING', episodes: 1, duration: 100, format: 'MOVIE' },
+        { status: 'PLANNING', episodes: null },
+      ),
+    ).ranked;
+    expect(pick.kind).toBe('rewatch');
+    expect(pick.minutes).toBeNull();
+    expect(pick.nextPart).toEqual({ episodes: 1, episodesKnown: true, minutes: 100 });
+  });
+
   it('FR-6: missing pieces after the last listed one do not count in the length', () => {
     const entries = [
       testEntry({
@@ -225,7 +316,7 @@ describe('recommend', () => {
       seasons(
         { status: 'COMPLETED', score: 9, completed: [2026, 6, 1] },
         { status: 'PLANNING' },
-        { status: 'CURRENT', progress: 5, mediaStatus: 'RELEASING' },
+        { status: 'CURRENT', progress: 5 },
       ),
     );
     expect(result.waiting).toEqual([]);

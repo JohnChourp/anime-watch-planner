@@ -28,6 +28,7 @@ describe('NextPage', () => {
       testEntry({ id: 4, relations: [rel(3, 'PREQUEL'), rel(5, 'SUMMARY')] }),
       testEntry({ id: 5, format: 'MOVIE' }),
       testEntry({ id: 6, mediaStatus: 'NOT_YET_RELEASED' }),
+      testEntry({ id: 7, status: 'CURRENT', progress: 40, mediaStatus: 'RELEASING', episodes: null }),
     ]);
     const main = page.querySelector('.main');
     expect(main?.querySelector('h2')?.textContent).toBe('Anime 1');
@@ -38,9 +39,10 @@ describe('NextPage', () => {
     expect(page.querySelector('[aria-label="Waiting"]')?.textContent).toContain(
       `Opens 1 Jan ${thisYear + 2} · 2-year rule`,
     );
+    expect(page.querySelector('[aria-label="Airing weekly"]')?.textContent).toContain('On episode 40');
     expect(page.querySelector('[aria-label="Coming"]')?.textContent).toContain('Not released yet');
     expect(page.querySelector('[aria-label="Cleanup"]')?.textContent).toContain('Anime 5');
-    expect(page.querySelector('.credit')?.textContent).toContain('Rules version 1');
+    expect(page.querySelector('.credit')?.textContent).toContain('Rules version 2');
   });
 
   it('only counts the missing pieces after the pick, without a one-line watch order', () => {

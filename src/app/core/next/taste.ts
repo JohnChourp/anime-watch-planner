@@ -30,6 +30,8 @@ export interface TasteMatch {
 
 /** With fewer weighted titles than this, a genre or tag counts only partly: one 10 is not a taste. */
 const SHRINK = 3;
+/** A tag on fewer of the user's scored titles says too little to count (G5 comparison, 2026-12-05). */
+export const MIN_TAG_TITLES = 3;
 
 /**
  * Finds the genres and tags the user scores highest and lowest (TA-1). A score at or below the threshold weighs
@@ -67,7 +69,8 @@ export function tasteFit(media: ListEntry['media'], profile: TasteProfile): { va
   }
   for (const tag of media.tags ?? []) {
     const weight = tag.rank / 100;
-    const affinity = profile.tags.get(tag.name);
+    const seen = profile.tags.get(tag.name);
+    const affinity = seen && seen.titles >= MIN_TAG_TITLES ? seen : undefined;
     sum += (affinity?.value ?? 0) * weight;
     weights += weight;
     if (affinity) matches.push({ name: tag.name, kind: 'tag', affinity });

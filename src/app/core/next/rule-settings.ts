@@ -2,7 +2,7 @@
  * The version of the suggestion rules (decided at G5, 2026-12-05): raise it with every change to a rule or a weight,
  * so a suggestion can be compared with the ones the earlier version gave.
  */
-export const RULESET_VERSION = 1;
+export const RULESET_VERSION = 2;
 
 /** How much AniList users' average counts next to the user's own taste (TA-4). */
 export type AverageScoreWeight = 'off' | 'low' | 'medium';
