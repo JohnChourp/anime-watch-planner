@@ -9,7 +9,12 @@
 
 <ion-content>
   <section class="next">
-    @if (view(); as view) { @if (view.main; as main) {
+    @if (deferralService.readFailed()) {
+    <p class="hint" role="alert">
+      Your deferrals could not be read on this device, so they are not applied now. The app tries again each time you
+      open this page.
+    </p>
+    } @if (view(); as view) { @if (view.main; as main) {
     <article class="main" aria-label="Main pick">
       <p class="eyebrow">Watch next</p>
       <div class="pick">
@@ -168,7 +173,7 @@
     }
   </section>
 
-  <ion-modal [isOpen]="!!editor()" (didDismiss)="closeEditor()">
+  <ion-modal [isOpen]="!!editor()" [canDismiss]="!saving()" (didDismiss)="dismissed()">
     <ng-template>
       @if (editor(); as editor) {
       <ion-header>
@@ -223,7 +228,11 @@
             </li>
             }
           </ol>
-          @if (message()) {
+          @if (skipsAll()) {
+          <p class="error" role="alert">
+            Keep at least one piece you still have to watch, or the deferral has nowhere to show.
+          </p>
+          } @if (message()) {
           <p class="error" role="alert">{{ message() }}</p>
           } @if (editor.existing.length) {
           <ion-button expand="block" fill="outline" color="danger" [disabled]="saving()" (click)="remove()"

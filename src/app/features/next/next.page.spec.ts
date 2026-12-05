@@ -15,6 +15,8 @@ import { NextPage } from './next.page';
 interface PageParts {
   editor(): { day: string; existing: Deferral[]; pieces: { mediaId: number; skip: boolean }[] } | null;
   canSave(): boolean;
+  skipsAll(): boolean;
+  dismissed(): void;
   message(): string | null;
   openEditor(entry: ListEntry, franchiseKey: number): void;
   setDay(day: string): void;
@@ -32,6 +34,8 @@ function deferralMock(saved: Deferral[] | null) {
   const list = signal<readonly Deferral[] | null>(saved);
   return {
     deferrals: list,
+    readFailed: signal(false),
+    retry: vi.fn(),
     put: vi.fn(async (d: Deferral, replaces: readonly number[] = []) =>
       list.update((all) => [...(all ?? []).filter((x) => x.mediaId !== d.mediaId && !replaces.includes(x.mediaId)), d]),
     ),
@@ -202,5 +206,53 @@ describe('NextPage', () => {
     expect(buttons.length).toBe(4); // six, less the main pick and the one "new" mood
     expect(buttons[0].getAttribute('aria-label')).toMatch(/^Defer Anime \d$/);
     expect(more?.textContent).toContain('New · 12 episodes');
+  });
+  it('refuses to skip every piece still to watch, so the deferral stays somewhere to edit (review of #18)', async () => {
+    render(jjk());
+    parts().openEditor(jjk()[3], 1);
+    parts().setDay('2099-01-01');
+    parts().toggleSkip(3); // season 3, the only piece still to watch
+    expect(parts().skipsAll()).toBe(true);
+    expect(parts().canSave()).toBe(false);
+    await parts().save();
+    expect(deferrals.put).not.toHaveBeenCalled();
+    parts().toggleSkip(0); // a watched piece may be skipped
+    parts().toggleSkip(3);
+    expect(parts().canSave()).toBe(true);
+  });
+
+  it('does not count a piece that is not out yet as one still to watch: it goes to Coming, with no Edit', () => {
+    const entries = [
+      ...jjk(),
+      testEntry({ id: 5, status: 'CURRENT', mediaStatus: 'NOT_YET_RELEASED', relations: [rel(3, 'PREQUEL', 2026)] }),
+    ];
+    render(entries);
+    parts().openEditor(entries[3], 1);
+    parts().setDay('2099-01-01');
+    expect(
+      parts()
+        .editor()
+        ?.pieces.map((p) => p.mediaId),
+    ).toEqual([10, 1, 2, 3, 5]);
+    parts().toggleSkip(3);
+    expect(parts().skipsAll()).toBe(true);
+  });
+
+  it('forgets the sheet once it is dismissed, so it opens again later (review of #18)', () => {
+    render(jjk());
+    parts().openEditor(jjk()[3], 1);
+    parts().dismissed();
+    expect(parts().editor()).toBeNull();
+    parts().openEditor(jjk()[3], 1);
+    expect(parts().editor()).not.toBeNull();
+  });
+
+  it('says when the saved deferrals could not be read, and reads them again when the page opens', () => {
+    const page = render(jjk());
+    deferrals.readFailed.set(true);
+    fixture.detectChanges();
+    expect(page.querySelector('[role="alert"]')?.textContent).toContain('Your deferrals could not be read');
+    fixture.componentInstance.ionViewWillEnter();
+    expect(deferrals.retry).toHaveBeenCalled();
   });
 });

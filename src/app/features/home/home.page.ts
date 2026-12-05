@@ -152,7 +152,8 @@ export class HomePage {
   }
 
   /**
-   * Sign out deletes the list saved on this device, so ask first (G4 improvements, point 5). The question closes only
+   * Sign out deletes the list saved on this device, so ask first (G4 improvements, point 5). Deferrals stay: they
+   * have no other copy (5.7). The question closes only
    * with one of its buttons, like the last-episode question; a second quick tap opens no second question.
    */
   protected async signOut(): Promise<void> {
@@ -161,7 +162,8 @@ export class HomePage {
     try {
       const alert = await this.alerts.create({
         header: 'Sign out?',
-        message: 'Your list stays on AniList. The copy saved on this device is deleted.',
+        message:
+          'Your list stays on AniList. The copy saved on this device is deleted. Your deferrals stay on this device.',
         backdropDismiss: false,
         buttons: [
           { text: 'Cancel', role: 'cancel' },

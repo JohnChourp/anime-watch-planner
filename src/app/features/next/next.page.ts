@@ -31,8 +31,14 @@ interface EditorPiece {
   title: string;
   format: string | null;
   missing: boolean;
+  /** In the list, not finished or dropped, and out in full: a piece the engine would hold in Waiting or suggest. A piece
+   * not out yet or still airing goes to Coming or Airing weekly instead, where there is no Edit (AV-1, AV-2). */
+  open: boolean;
   skip: boolean;
 }
+
+const OPEN_STATUSES = new Set(['CURRENT', 'PLANNING', 'PAUSED']);
+const NOT_OUT = new Set(['NOT_YET_RELEASED', 'RELEASING']);
 
 /** The deferral sheet (task 5.7) of one franchise. */
 interface Editor {
@@ -60,7 +66,7 @@ interface Editor {
 })
 export class NextPage {
   protected readonly list = inject(ListService);
-  private readonly deferralService = inject(DeferralService);
+  protected readonly deferralService = inject(DeferralService);
   private readonly alerts = inject(AlertController);
   /** Today's real date (IN-4), taken again each time the page opens, so a date that passed unlocks its item. */
   private readonly today = signal(new Date());
@@ -89,12 +95,30 @@ export class NextPage {
       ...view.cleanup,
     ]);
   });
+  /** Each franchise's saved deferrals, looked up once per change rather than once per row. */
+  private readonly deferralsByFranchise = computed(() => {
+    const byMedia = new Map<number, number>();
+    for (const franchise of this.franchises().values()) {
+      for (const item of franchise.items) byMedia.set(item.mediaId, franchise.key);
+    }
+    const result = new Map<number, Deferral[]>();
+    for (const deferral of this.deferralService.deferrals() ?? []) {
+      const key = byMedia.get(deferral.mediaId);
+      if (key !== undefined) result.set(key, [...(result.get(key) ?? []), deferral]);
+    }
+    return result;
+  });
   protected readonly editor = signal<Editor | null>(null);
   protected readonly saving = signal(false);
   protected readonly message = signal<string | null>(null);
+  /** Skipping every piece still to watch would leave the deferral nowhere on the page to edit it (review of #18). */
+  protected readonly skipsAll = computed(() => {
+    const open = this.editor()?.pieces.filter((piece) => piece.open) ?? [];
+    return open.length > 0 && open.every((piece) => piece.skip);
+  });
   protected readonly canSave = computed(() => {
     const editor = this.editor();
-    return !!editor && !!fromDay(editor.day) && !this.saving();
+    return !!editor && !!fromDay(editor.day) && !this.skipsAll() && !this.saving();
   });
   protected readonly moodLabels = MOOD_LABELS;
   protected readonly kindLabels = KIND_LABELS;
@@ -103,6 +127,7 @@ export class NextPage {
 
   ionViewWillEnter(): void {
     this.today.set(new Date());
+    this.deferralService.retry();
   }
 
   protected title(entry: ListEntry): string {
@@ -143,6 +168,7 @@ export class NextPage {
         title: this.pieceTitle(item),
         format: item.format,
         missing: !item.entry,
+        open: !!item.entry && OPEN_STATUSES.has(item.entry.status) && !NOT_OUT.has(item.entry.media.status ?? ''),
         skip: skip.has(item.mediaId),
       })),
     });
@@ -150,6 +176,12 @@ export class NextPage {
 
   protected closeEditor(): void {
     if (!this.saving()) this.editor.set(null);
+  }
+
+  /** The sheet cannot be dismissed while it saves; once it is gone, nothing of it stays open. */
+  protected dismissed(): void {
+    this.editor.set(null);
+    this.message.set(null);
   }
 
   protected setDay(day: string): void {
@@ -179,7 +211,7 @@ export class NextPage {
   protected async save(): Promise<void> {
     const editor = this.editor();
     const notBefore = editor && fromDay(editor.day);
-    if (!editor || !notBefore || this.saving()) return;
+    if (!editor || !notBefore || this.skipsAll() || this.saving()) return;
     const deferral: Deferral = {
       mediaId: editor.mediaId,
       notBefore,
@@ -225,8 +257,6 @@ export class NextPage {
   }
 
   private deferralsOf(franchiseKey: number): Deferral[] {
-    const franchise = this.franchises().get(franchiseKey);
-    const ids = new Set(franchise?.items.map((item) => item.mediaId) ?? []);
-    return (this.deferralService.deferrals() ?? []).filter((d) => ids.has(d.mediaId));
+    return this.deferralsByFranchise().get(franchiseKey) ?? [];
   }
 }
