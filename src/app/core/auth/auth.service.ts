@@ -14,7 +14,7 @@ export const OFFLINE_MESSAGE = 'You are offline. Check your connection and try a
 /** Sign-out could not delete the saved sign-in; a marker makes the next start delete it (task 1amndjnrp4z). */
 export const SIGN_OUT_RETRY_MESSAGE =
   'Sign-out did not fully finish on this device. The app will try again the next time it opens.';
-/** Neither the saved sign-in nor the marker could be written: say so, so the user can sign out again. */
+/** The sign-in could not be deleted and the marker could not be written either: so the user can sign out again. */
 export const SIGN_OUT_FAILED_MESSAGE =
   'Sign-out did not finish on this device. If you are signed in again next time, please sign out again.';
 
