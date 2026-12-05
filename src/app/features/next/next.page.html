@@ -1,0 +1,109 @@
+<ion-header [translucent]="true">
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/home" text="List"></ion-back-button>
+    </ion-buttons>
+    <ion-title>What next</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <section class="next">
+    @if (view(); as view) { @if (view.main; as main) {
+    <article class="main" aria-label="Main pick">
+      <p class="eyebrow">Watch next</p>
+      <div class="pick">
+        @if (main.entry.media.cover) {
+        <img [src]="main.entry.media.cover" alt="" width="96" height="136" />
+        } @else {
+        <span class="cover" aria-hidden="true"></span>
+        }
+        <div>
+          <h2>{{ title(main.entry) }}</h2>
+          <span class="badge">{{ kindLabels[main.kind] }}</span>
+        </div>
+      </div>
+      <ul class="reasons" aria-label="Why">
+        @for (line of view.reasons; track $index) {
+        <li [style.--i]="$index">{{ line }}</li>
+        }
+      </ul>
+      @if (view.watchOrder.length > 1) {
+      <ol class="plan" aria-label="Watch order">
+        @for (piece of view.watchOrder; track piece.mediaId) {
+        <li>
+          {{ pieceTitle(piece) }} @if (piece.rewatch) {
+          <span class="note">rewatch</span>
+          } @if (piece.missing) {
+          <span class="note warn">not in your list</span>
+          }
+        </li>
+        }
+      </ol>
+      } @if (view.moreMissing) {
+      <p class="more">
+        +{{ view.moreMissing }} later {{ view.moreMissing === 1 ? 'piece' : 'pieces' }} not in your list
+      </p>
+      }
+    </article>
+
+    @if (view.alternatives.length) {
+    <h3>Or, by mood</h3>
+    <ul class="alternatives">
+      @for (alt of view.alternatives; track alt.mood) {
+      <li [style.--i]="$index">
+        <p class="eyebrow">{{ moodLabels[alt.mood] }}</p>
+        <p class="name">{{ title(alt.suggestion.entry) }}</p>
+        <p class="meta">{{ kindLabels[alt.suggestion.kind] }} · {{ lengthLabel(alt.suggestion) }}</p>
+      </li>
+      }
+    </ul>
+    } } @else {
+    <p class="hint">Nothing to suggest yet: add anime to Planning, or wait for what is listed below.</p>
+    } @if (view.waiting.length) {
+    <h3>Waiting <span class="count">{{ view.waiting.length }}</span></h3>
+    <ul class="rows" aria-label="Waiting">
+      @for (item of view.waiting; track item.entry.id) {
+      <li>
+        <span class="name">{{ title(item.entry) }}</span>
+        <span class="meta"
+          >Opens {{ dayLabel(item.unlocksAt) }} · {{ item.rule === 'DF-1' ? 'deferred' : '2-year rule' }}</span
+        >
+      </li>
+      }
+    </ul>
+    } @if (view.coming.length) {
+    <details>
+      <summary>
+        <h3>Coming <span class="count">{{ view.coming.length }}</span></h3>
+      </summary>
+      <ul class="rows" aria-label="Coming">
+        @for (item of view.coming; track item.entry.id) {
+        <li>
+          <span class="name">{{ title(item.entry) }}</span>
+          <span class="meta">{{ item.rule === 'AV-1' ? 'Not released yet' : 'Still airing' }}</span>
+        </li>
+        }
+      </ul>
+    </details>
+    } @if (view.cleanup.length) {
+    <details>
+      <summary>
+        <h3>Cleanup <span class="count">{{ view.cleanup.length }}</span></h3>
+      </summary>
+      <ul class="rows" aria-label="Cleanup">
+        @for (entry of view.cleanup; track entry.id) {
+        <li>
+          <span class="name">{{ title(entry) }}</span>
+          <span class="meta">Recap, not needed (AniList calls it a summary)</span>
+        </li>
+        }
+      </ul>
+    </details>
+    }
+    <p class="credit">Rules version {{ view.rulesetVersion }} · data from AniList</p>
+    } @else {
+    <p class="hint">Load your list on the List page first.</p>
+    }
+  </section>
+</ion-content>
