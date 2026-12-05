@@ -50,6 +50,9 @@ let feedback: ReturnType<typeof feedbackMock>;
 let sheetChoice: string | undefined;
 let listEntries: ReturnType<typeof signal<ListEntry[] | null>>;
 let changeStatus: ReturnType<typeof vi.fn>;
+let changeProgress: ReturnType<typeof vi.fn>;
+/** Runs while the "Not for me" menu is open, as a list refresh could. */
+let whileSheetOpen: () => void = () => undefined;
 
 function feedbackMock() {
   const hidden = signal<readonly HiddenFranchise[] | null>([]);
@@ -123,13 +126,20 @@ function render(entries: ListEntry[] | null, saved: Deferral[] | null = []): HTM
     listEntries.update((all) => (all ?? []).map((e) => (e.id === id ? { ...e, status } : e)) as ListEntry[]),
   );
   TestBed.configureTestingModule({ providers: [provideRouter([])] });
-  TestBed.overrideProvider(ListService, { useValue: { entries: listEntries, changeStatus } });
+  changeProgress = vi.fn(async (id: number, progress: number, status: string) => {
+    listEntries.update((all) => (all ?? []).map((e) => (e.id === id ? { ...e, progress, status } : e)) as ListEntry[]);
+    return true;
+  });
+  TestBed.overrideProvider(ListService, { useValue: { entries: listEntries, changeStatus, changeProgress } });
   TestBed.overrideProvider(FeedbackService, { useValue: feedback });
   TestBed.overrideProvider(ActionSheetController, {
     useValue: {
       create: async () => ({
         present: async () => undefined,
-        onDidDismiss: async () => ({ data: sheetChoice }),
+        onDidDismiss: async () => {
+          whileSheetOpen();
+          return { data: sheetChoice };
+        },
       }),
     },
   });
@@ -479,24 +489,36 @@ describe('NextPage', () => {
     sheetChoice = undefined;
   });
 
-  it('"Already watched" asks, then marks it Completed on AniList and logs the press (5.8)', async () => {
-    render([testEntry({ id: 1, genres: ['Sports'] }), testEntry({ id: 2 })]);
+  it('"Already watched" asks, then sends Completed with the last episode to AniList and logs the press (5.8)', async () => {
+    render([testEntry({ id: 1, genres: ['Sports'], status: 'CURRENT', progress: 8 }), testEntry({ id: 2 })]);
     const main = parts().view()?.main;
     sheetChoice = 'already-watched';
     alertRole = 'cancel';
     await parts().notForMe(main, 'main');
-    expect(changeStatus).not.toHaveBeenCalled();
+    expect(changeProgress).not.toHaveBeenCalled();
     alertRole = 'confirm';
     await parts().notForMe(main, 'main');
-    expect(changeStatus).toHaveBeenCalledWith(main?.entry.id, 'COMPLETED');
+    expect(changeProgress).toHaveBeenCalledWith(main?.entry.id, 12, 'COMPLETED');
     expect(feedback.watched).toHaveBeenCalledWith(1, { place: 'main', rank: 1 });
+    sheetChoice = undefined;
+    alertRole = 'destructive';
+  });
+
+  it('sends only the status when AniList has no episode count yet (review of #21)', async () => {
+    render([testEntry({ id: 1, episodes: null })]);
+    sheetChoice = 'already-watched';
+    alertRole = 'confirm';
+    const main = parts().view()?.main;
+    await parts().notForMe(main, 'main');
+    expect(changeStatus).toHaveBeenCalledWith(main?.entry.id, 'COMPLETED');
+    expect(changeProgress).not.toHaveBeenCalled();
     sheetChoice = undefined;
     alertRole = 'destructive';
   });
 
   it('says so when AniList did not take "Already watched", and logs nothing (5.8)', async () => {
     render([testEntry({ id: 1, genres: ['Sports'] })]);
-    changeStatus.mockResolvedValueOnce(undefined);
+    changeProgress.mockResolvedValueOnce(false);
     sheetChoice = 'already-watched';
     alertRole = 'confirm';
     await parts().notForMe(parts().view()?.main, 'main');
@@ -504,6 +526,28 @@ describe('NextPage', () => {
     expect(feedback.watched).not.toHaveBeenCalled();
     sheetChoice = undefined;
     alertRole = 'destructive';
+  });
+
+  it('keeps the place it had when the menu opened, even if the page changes meanwhile (review of #21)', async () => {
+    render([testEntry({ id: 1, genres: ['Sports'] }), testEntry({ id: 2 })]);
+    const main = parts().view()?.main;
+    sheetChoice = 'not-now';
+    whileSheetOpen = () => listEntries.update((all) => [...(all ?? [])]); // a refresh builds a new view
+    await parts().notForMe(main, 'main');
+    expect(feedback.hide).toHaveBeenCalledWith('not-now', 1, [1], { place: 'main', rank: 1 });
+    whileSheetOpen = () => undefined;
+    sheetChoice = undefined;
+  });
+
+  it('says the rest is under "Not now" when nothing else is left to suggest (review of #21)', async () => {
+    const page = render([testEntry({ id: 1 })]);
+    sheetChoice = 'not-now';
+    await parts().notForMe(parts().view()?.main, 'main');
+    fixture.detectChanges();
+    expect(page.querySelector('.main')).toBeNull();
+    expect(page.textContent).toContain('Everything left is set to "Not now"');
+    expect(page.textContent).not.toContain('Nothing to suggest yet');
+    sheetChoice = undefined;
   });
 
   it('changes nothing on Cancel, says when feedback cannot be saved, and waits for the saved feedback (5.8)', async () => {

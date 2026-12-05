@@ -201,9 +201,10 @@ export class NextPage {
         { text: 'Cancel', role: 'cancel' },
       ],
     });
+    // Where it stood now, before the page can change under the open menu (review of #21).
+    const where = { place, rank: this.rankOf(s) };
     await sheet.present();
     const { data } = await sheet.onDidDismiss();
-    const where = { place, rank: this.rankOf(s) };
     this.feedbackError.set(null);
     if (data === 'already-watched') return this.alreadyWatched(s, title, where);
     if (data !== 'not-now' && data !== 'not-interested') return;
@@ -230,9 +231,15 @@ export class NextPage {
     title: string,
     where: { place: FeedbackPlace; rank: number | null },
   ): Promise<void> {
+    const entry = s.entry;
+    const episodes = entry.media.episodes;
+    // With a known count the last episode goes with the status, as the +1 of the last episode does (review of #21).
+    const atEnd = episodes != null && episodes > 0;
     const alert = await this.alerts.create({
       header: 'Already watched?',
-      message: `${title} becomes Completed on AniList.`,
+      message: atEnd
+        ? `${title} becomes Completed on AniList, at episode ${episodes} of ${episodes}.`
+        : `${title} becomes Completed on AniList.`,
       buttons: [
         { text: 'Cancel', role: 'cancel' },
         { text: 'Mark Completed', role: 'confirm' },
@@ -241,9 +248,11 @@ export class NextPage {
     await alert.present();
     const { role } = await alert.onDidDismiss();
     if (role !== 'confirm') return;
-    const id = s.entry.id;
-    await this.list.changeStatus(id, 'COMPLETED');
-    if (this.list.entries()?.find((entry) => entry.id === id)?.status !== 'COMPLETED') {
+    const id = entry.id;
+    if (atEnd) await this.list.changeProgress(id, episodes, 'COMPLETED');
+    else await this.list.changeStatus(id, 'COMPLETED');
+    const saved = this.list.entries()?.find((item) => item.id === id);
+    if (saved?.status !== 'COMPLETED' || (atEnd && saved.progress !== episodes)) {
       this.feedbackError.set(`${title} could not be marked Completed on AniList. Try again.`);
       return;
     }

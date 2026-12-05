@@ -166,7 +166,7 @@ export class HomePage {
       const alert = await this.alerts.create({
         header: 'Sign out?',
         message:
-          'Your list stays on AniList. The copy saved on this device is deleted. Your deferrals and marks stay on this device.',
+          'Your list stays on AniList. The copy saved on this device is deleted. Your deferrals, marks, rules and feedback stay on this device.',
         backdropDismiss: false,
         buttons: [
           { text: 'Cancel', role: 'cancel' },

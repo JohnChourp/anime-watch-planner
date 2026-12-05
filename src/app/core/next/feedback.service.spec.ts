@@ -127,6 +127,24 @@ describe('FeedbackService', () => {
     expect(saved.at(-1).mediaId).toBe(5000);
   });
 
+  it('drops a "Not now" whose day has passed when it writes (review of #21)', async () => {
+    hasFile('feedback-7.json');
+    fs.readFile.mockResolvedValue({
+      data: serialize({
+        hidden: [
+          { mediaId: 4, choice: 'not-now', until: new Date(Date.UTC(2026, 11, 1)) },
+          { mediaId: 5, choice: 'not-now', until: new Date(Date.UTC(2027, 0, 1)) },
+          { mediaId: 6, choice: 'not-interested', until: null },
+        ],
+        log: [],
+      }),
+    });
+    const service = setup(7);
+    await settle();
+    await service.watched(9, { place: 'more', rank: 4 }, now);
+    expect(written().hidden.map((h: { mediaId: number }) => h.mediaId)).toEqual([5, 6]);
+  });
+
   it('"Not now" ends on a UTC day 30 days on', () => {
     expect(notNowUntil(new Date(Date.UTC(2026, 11, 31, 23, 59)))).toEqual(new Date(Date.UTC(2027, 0, 30)));
   });

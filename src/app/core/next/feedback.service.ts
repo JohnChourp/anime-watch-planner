@@ -73,7 +73,7 @@ export class FeedbackService {
     const drop = new Set([mediaId, ...franchise]);
     const until = choice === 'not-now' ? notNowUntil(now) : null;
     return this.file.write((saved) => ({
-      hidden: [...saved.hidden.filter((h) => !drop.has(h.mediaId)), { mediaId, choice, until }],
+      hidden: [...live(saved.hidden, now).filter((h) => !drop.has(h.mediaId)), { mediaId, choice, until }],
       log: logged(saved.log, entry(now, mediaId, choice, where)),
     }));
   }
@@ -82,7 +82,7 @@ export class FeedbackService {
   undo(mediaId: number, franchise: readonly number[], now = new Date()): Promise<void> {
     const drop = new Set([mediaId, ...franchise]);
     return this.file.write((saved) => ({
-      hidden: saved.hidden.filter((h) => !drop.has(h.mediaId)),
+      hidden: live(saved.hidden, now).filter((h) => !drop.has(h.mediaId)),
       log: logged(saved.log, entry(now, mediaId, 'undo', { place: null, rank: null })),
     }));
   }
@@ -90,7 +90,7 @@ export class FeedbackService {
   /** "Already watched": AniList holds the change; only the press is logged here. */
   watched(mediaId: number, where: FeedbackWhere, now = new Date()): Promise<void> {
     return this.file.write((saved) => ({
-      hidden: saved.hidden,
+      hidden: live(saved.hidden, now),
       log: logged(saved.log, entry(now, mediaId, 'already-watched', where)),
     }));
   }
@@ -104,6 +104,11 @@ export class FeedbackService {
 /** The UTC day NOT_NOW_DAYS after today, at 00:00. */
 export function notNowUntil(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + NOT_NOW_DAYS));
+}
+
+/** Drops a "Not now" whose day has passed, so the file does not keep dead items (review of #21). */
+function live(hidden: readonly HiddenFranchise[], now: Date): HiddenFranchise[] {
+  return hidden.filter((h) => !h.until || now < h.until);
 }
 
 function entry(now: Date, mediaId: number, choice: FeedbackChoice, where: FeedbackWhere): FeedbackLogEntry {

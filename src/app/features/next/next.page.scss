@@ -205,7 +205,8 @@ details[open] summary h3::after {
   gap: var(--app-space-1);
 }
 
+/* A More row keeps its title on full width; its two buttons sit under it, on the right (review of #21). */
 .rows .buttons {
-  flex-wrap: nowrap;
-  flex-shrink: 0;
+  align-self: flex-end;
+  margin: calc(-1 * var(--app-space-2)) 0 0;
 }
