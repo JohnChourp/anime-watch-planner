@@ -91,9 +91,23 @@ describe('ListStore', () => {
     { ...row, status: null },
     { ...row, media: { ...row.media, format: {} } },
     { ...row, media: { ...row.media, title: { romaji: {}, english: null } } },
+    { ...row, media: { ...row.media, genres: 'Action' } },
+    { ...row, media: { ...row.media, genres: [1] } },
+    { ...row, media: { ...row.media, tags: 5 } },
+    { ...row, media: { ...row.media, tags: [{ name: 'Gore' }] } },
+    { ...row, media: { ...row.media, tags: [null] } },
+    { ...row, media: { ...row.media, averageScore: '80' } },
+    { ...row, media: { ...row.media, duration: {} } },
   ])('discards the entire file when an editor row is malformed', async (bad) => {
     fs.readFile.mockResolvedValue({ data: JSON.stringify({ ...good, entries: [row, bad] }) });
     expect(await store.read()).toBeNull();
+  });
+
+  it('accepts the fields of the suggestion rules, empty or null', async () => {
+    const media = { ...row.media, genres: [], tags: [{ name: 'Gore', rank: 80 }], averageScore: null, duration: 24 };
+    const list = { ...good, entries: [{ ...row, media }] };
+    fs.readFile.mockResolvedValue({ data: JSON.stringify(list) });
+    expect(await store.read()).toEqual(list);
   });
 
   it('accepts legacy rows with nullable title fields and no dates or session identifier', async () => {

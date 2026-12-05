@@ -11,7 +11,8 @@ export interface PlanPiece {
   format: string | null;
   /** null when AniList does not know it yet. */
   episodes: number | null;
-  /** Watched before: part of the rewatch from the start (FR-3). */
+  /** Watched before: part of the rewatch from the start (FR-3). A piece the user is rewatching now counts only
+   * its episodes left. */
   rewatch: boolean;
   /** Not in the user's list (FR-6 flags it). */
   missing: boolean;
@@ -33,6 +34,8 @@ export interface Suggestion {
   franchiseScore: number;
   /** When the user finished the last finished piece of the franchise (FR-4). */
   lastCompletedAt: Date | null;
+  /** AniList has no finish date for it: `lastCompletedAt` is the last change of that entry instead (FR-3). */
+  lastCompletedEstimated: boolean;
   /** Taste fit in score points around the user's average, with AniList's average mixed in (TA-4). */
   value: number;
   /** The genres and tags that say most about the fit, strongest first. */
@@ -45,6 +48,7 @@ export interface WaitingItem {
   rule: 'FR-3' | 'DF-1';
   unlocksAt: Date;
   lastCompletedAt: Date | null;
+  lastCompletedEstimated: boolean;
 }
 
 export interface ComingItem {
@@ -94,7 +98,7 @@ export function recommend(
   for (const franchise of groupFranchises(entries)) {
     const items = franchise.items;
     const watched = items.filter((item) => item.entry && WATCHED_STATUSES.has(item.entry.status));
-    const lastCompletedAt = latest(watched.map((item) => toDate(item.entry?.completedAt, 'end')));
+    const { date: lastCompletedAt, estimated: lastCompletedEstimated } = lastFinished(watched);
     const scores = items.map((item) => item.entry?.score ?? 0).filter((score) => score > 0);
     const franchiseScore = scores.length ? round1(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
 
@@ -120,23 +124,34 @@ export function recommend(
       }
       available.push(item);
     }
-    // FR-1: the franchise is one suggestion from its first open piece; without it, every open piece is one.
-    const starts = settings.wholeFranchise ? available.slice(0, 1) : available;
+    // FR-1: the franchise is one suggestion, from the piece the user is watching, else its first open piece;
+    // without FR-1, every open piece is one. A forgotten Planning season never hides the one in progress.
+    const inProgress = available.find((item) => (item.entry?.progress ?? 0) > 0);
+    const starts = settings.wholeFranchise ? [inProgress ?? available[0]].filter((item) => !!item) : available;
 
     for (const start of starts) {
       const entry = start.entry as ListEntry;
       const started = entry.progress > 0;
       // DF-1 overrides FR-3 both ways; FR-3 only holds back what the user has not started.
-      const deferral = deferrals.find((d) => items.some((item) => item.mediaId === d.mediaId));
+      // With several deferrals on one franchise, the latest date holds.
+      const deferral = deferrals
+        .filter((d) => items.some((item) => item.mediaId === d.mediaId))
+        .reduce<Deferral | undefined>((last, d) => (!last || d.notBefore > last.notBefore ? d : last), undefined);
       if (deferral) {
         if (now < deferral.notBefore) {
-          result.waiting.push({ entry, rule: 'DF-1', unlocksAt: deferral.notBefore, lastCompletedAt });
+          result.waiting.push({
+            entry,
+            rule: 'DF-1',
+            unlocksAt: deferral.notBefore,
+            lastCompletedAt,
+            lastCompletedEstimated,
+          });
           continue;
         }
       } else if (!started && watched.length && settings.sequelGapMonths > 0 && lastCompletedAt) {
         const unlocksAt = addMonths(lastCompletedAt, settings.sequelGapMonths);
         if (now < unlocksAt) {
-          result.waiting.push({ entry, rule: 'FR-3', unlocksAt, lastCompletedAt });
+          result.waiting.push({ entry, rule: 'FR-3', unlocksAt, lastCompletedAt, lastCompletedEstimated });
           continue;
         }
       }
@@ -159,6 +174,7 @@ export function recommend(
         ...totals(plan, entries),
         franchiseScore: watched.length ? franchiseScore : 0,
         lastCompletedAt,
+        lastCompletedEstimated,
         value,
         matches: fit.matches,
         averageScore: average,
@@ -247,7 +263,8 @@ function totals(
       continue;
     }
     const entry = byMedia.get(part.mediaId);
-    const left = part.rewatch || !entry ? part.episodes : Math.max(0, part.episodes - entry.progress);
+    const full = !entry || (part.rewatch && entry.status !== 'REPEATING');
+    const left = full ? part.episodes : Math.max(0, part.episodes - entry.progress);
     episodes += left;
     const duration = entry?.media.duration ?? null;
     if (duration === null) minutesKnown = false;
@@ -267,9 +284,18 @@ function knownEpisodes(entries: readonly ListEntry[]): Map<number, number | null
   return result;
 }
 
-function latest(dates: (Date | null)[]): Date | null {
-  let result: Date | null = null;
-  for (const date of dates) if (date && (!result || date > result)) result = date;
+/**
+ * FR-3 and FR-4: when the user finished the franchise's last finished piece. A piece with no finish date on AniList
+ * (common after a bulk import) counts at its entry's last change instead, so the 2-year rule never skips it.
+ */
+function lastFinished(watched: FranchiseItem[]): { date: Date | null; estimated: boolean } {
+  let result: { date: Date | null; estimated: boolean } = { date: null, estimated: false };
+  for (const item of watched) {
+    const entry = item.entry as ListEntry;
+    const known = toDate(entry.completedAt, 'end');
+    const date = known ?? (entry.updatedAt > 0 ? new Date(entry.updatedAt * 1000) : null);
+    if (date && (!result.date || date > result.date)) result = { date, estimated: !known };
+  }
   return result;
 }
 

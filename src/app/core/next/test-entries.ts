@@ -7,6 +7,8 @@ export interface TestEntry {
   progress?: number;
   score?: number;
   repeat?: number;
+  /** AniList seconds. */
+  updatedAt?: number;
   completed?: [number, number, number] | [number, number] | [number];
   started?: [number, number, number];
   episodes?: number | null;
@@ -32,7 +34,7 @@ export function testEntry(spec: TestEntry): ListEntry {
     repeat: spec.repeat ?? 0,
     startedAt: date(spec.started),
     completedAt: date(spec.completed),
-    updatedAt: 1,
+    updatedAt: spec.updatedAt ?? 1,
     media: {
       id: spec.id,
       title: { romaji: `Anime ${spec.id}`, english: null },

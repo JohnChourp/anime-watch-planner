@@ -192,4 +192,47 @@ describe('recommend', () => {
     expect(ids(result.ranked)).toEqual([4, 2]);
     expect(result.ranked.map((s) => s.franchiseScore)).toEqual([10, 7]);
   });
+
+  it('FR-3 with no finish date on AniList counts from the last change of the entry, so it never unlocks at once', () => {
+    const lastChange = Date.UTC(2026, 10, 20) / 1000;
+    const result = run(seasons({ status: 'COMPLETED', score: 9, updatedAt: lastChange }, { status: 'PLANNING' }));
+    expect(result.ranked).toEqual([]);
+    expect(result.waiting.map((w) => [w.rule, w.unlocksAt, w.lastCompletedEstimated])).toEqual([
+      ['FR-3', new Date(Date.UTC(2028, 10, 20)), true],
+    ]);
+  });
+
+  it('FR-1: a season in progress is the start, even after a forgotten Planning season', () => {
+    const result = run(
+      seasons(
+        { status: 'COMPLETED', score: 9, completed: [2026, 6, 1] },
+        { status: 'PLANNING' },
+        { status: 'CURRENT', progress: 5, mediaStatus: 'RELEASING' },
+      ),
+    );
+    expect(result.waiting).toEqual([]);
+    expect(result.ranked.map((s) => [s.entry.media.id, s.kind, s.episodes])).toEqual([[3, 'continue', 7]]);
+  });
+
+  it('a piece the user is rewatching now counts only its episodes left', () => {
+    const [pick] = run(
+      seasons({ status: 'REPEATING', progress: 4, score: 9, completed: [2023, 1, 1] }, { status: 'PLANNING' }),
+    ).ranked;
+    expect(pick.kind).toBe('rewatch');
+    expect(pick.plan.map((p) => [p.mediaId, p.rewatch])).toEqual([
+      [1, true],
+      [2, false],
+    ]);
+    expect(pick.episodes).toBe(8 + 12);
+  });
+
+  it('DF-1: with two deferrals on one franchise, the later date holds', () => {
+    const franchise = seasons({ status: 'COMPLETED', score: 10, completed: [2021, 3, 27] }, { status: 'PLANNING' });
+    const later = new Date(Date.UTC(2027, 10, 1));
+    const result = recommend(franchise, now, DEFAULT_RULE_SETTINGS, [
+      { mediaId: 1, notBefore: new Date(Date.UTC(2026, 0, 1)) },
+      { mediaId: 2, notBefore: later },
+    ]);
+    expect(result.waiting.map((w) => [w.rule, w.unlocksAt])).toEqual([['DF-1', later]]);
+  });
 });
