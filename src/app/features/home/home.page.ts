@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   AlertController,
@@ -61,6 +61,9 @@ export class HomePage {
 
   protected readonly list = inject(ListService);
   private readonly marks = inject(ContentMarksService);
+  /** One clock for every "Ep 8 in 2d 4h" (B2.1): each minute while the app runs, and at once on resume. */
+  private readonly clock = signal(Date.now());
+  protected readonly now = computed(() => Math.max(this.clock(), this.list.now()));
   protected readonly titleLabels = computed(() => pickerLabels(this.list.entries() ?? [], englishFirst));
   /** The same labels in romaji, for a franchise that has a piece with no English title (G4 improvements, point 6). */
   private readonly romajiLabels = computed(() => pickerLabels(this.list.entries() ?? [], romajiFirst));
@@ -144,6 +147,11 @@ export class HomePage {
     }
     return `${entries.length} anime · updated ${updatedLabel(checkedAt, Math.max(this.list.now(), checkedAt))}`;
   });
+
+  constructor() {
+    const timer = setInterval(() => this.clock.set(Date.now()), 60_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+  }
 
   protected chooseTab(status: ListStatus): void {
     this.selectedId.set(null);

@@ -83,6 +83,17 @@ button {
   font-weight: 600;
 }
 
+// "New" before "Ep 8 out": an aired episode not watched yet (B2.1).
+.new {
+  display: inline-block;
+  margin-inline-end: var(--app-space-1);
+  padding: 0 var(--app-space-2);
+  border-radius: 99px;
+  background: var(--ion-color-primary);
+  color: var(--ion-color-primary-contrast);
+  animation: app-fade-up var(--app-motion-medium) var(--app-ease) both;
+}
+
 .card-note {
   margin: 0;
   padding: 0 var(--app-space-3) var(--app-space-2);

@@ -59,6 +59,7 @@
                 [title]="card.title"
                 [order]="card.order"
                 [open]="card.entry.id === selectedId()"
+                [now]="now()"
                 (toggled)="toggle(card.entry.id)"
               />
             </li>

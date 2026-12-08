@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 import { AlertController, IonSpinner } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth/auth.service';
+import { nextEpisode, nextEpisodeLabel } from '../../core/list/airing';
 import type { ListEntry } from '../../core/list/anilist-list';
 import { ListService } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
@@ -24,6 +25,8 @@ export class AnimeCardComponent {
   /** "#2 of 7 · Recap": its place in the franchise watch order (task 4.3). Empty for a franchise of one. */
   readonly order = input('');
   readonly open = input(false);
+  /** Device time for "Ep 8 in 2d 4h" (B2.1): the list screen moves it on each minute. */
+  readonly now = input(Date.now());
   readonly toggled = output();
 
   protected readonly list = inject(ListService);
@@ -34,6 +37,14 @@ export class AnimeCardComponent {
   protected readonly statuses = STATUS_CHOICES;
   protected readonly progress = computed(() => this.list.shownProgress(this.entry()));
   protected readonly progressLabel = computed(() => `${this.progress()} / ${this.entry().media.episodes ?? '?'}`);
+  /** When the next episode airs, for a show watched while it airs (B2.1); no AniList call. */
+  protected readonly nextEpisode = computed(() =>
+    nextEpisode(this.entry(), this.progress(), this.list.fetchedAt(), this.now()),
+  );
+  protected readonly nextEpisodeLabel = computed(() => {
+    const next = this.nextEpisode();
+    return next && nextEpisodeLabel(next, this.now());
+  });
 
   protected canStep(progress: number): boolean {
     const episodes = this.entry().media.episodes;
