@@ -23,8 +23,9 @@ export interface NextEpisode {
  * The next episode of a show the user watches while it airs (Watching and AniList's RELEASING, the shows AV-2 calls
  * "Airing weekly"), or null. `fetchedAt` is when the list was last fetched in full; an entry AniList sent since,
  * after a +1 for example, carries a newer `updatedAt`. Once the time has passed, the card says only that the episode
- * is out, and only while the user has not watched it: the next one is never guessed, as a show can pause for two or
- * three weeks (10 of the 50 most popular airing shows had such a break, measured 2026-12-08).
+ * is out. Nothing is shown once the user has watched AniList's next episode, aired or not (a platform may stream it
+ * before the broadcast time AniList gives): the next one is never guessed, as a show can pause for two or three weeks
+ * (10 of the 50 most popular airing shows had such a break, measured 2026-12-08).
  */
 export function nextEpisode(
   entry: ListEntry,
@@ -34,10 +35,9 @@ export function nextEpisode(
 ): NextEpisode | null {
   const next = entry.media.nextEpisode;
   if (entry.status !== 'CURRENT' || entry.media.status !== 'RELEASING' || !next) return null;
+  if (progress >= next.episode) return null;
   const airingAt = next.airingAt * 1000;
-  if (airingAt <= now) {
-    return progress < next.episode ? { episode: next.episode, airingAt: null, exact: true, isNew: true } : null;
-  }
+  if (airingAt <= now) return { episode: next.episode, airingAt: null, exact: true, isNew: true };
   const dataAt = Math.max(fetchedAt ?? 0, entry.updatedAt * 1000);
   return {
     episode: next.episode,

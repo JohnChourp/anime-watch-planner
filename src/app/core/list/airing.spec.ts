@@ -67,6 +67,12 @@ describe('nextEpisode', () => {
     expect(label(aired, 9)).toBeNull();
   });
 
+  it('shows nothing when the user is already past the next episode AniList gives (an early stream)', () => {
+    expect(label(entry(), 8)).toBeNull();
+    expect(label(entry(), 9)).toBeNull();
+    expect(label(entry({ updatedAt: NOW - 20 * DAY }), 8, null)).toBeNull();
+  });
+
   it('marks it new when an episode before the next one is not watched yet', () => {
     expect(nextEpisode(entry(), 5, null, NOW)).toMatchObject({ episode: 8, isNew: true });
     expect(nextEpisode(entry(), 6, null, NOW)).toMatchObject({ episode: 8, isNew: true });
