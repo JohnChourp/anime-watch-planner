@@ -154,9 +154,12 @@ describe('AnimeCardComponent next episode', () => {
     fixture.componentRef.setInput('now', NOW);
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
+    const text = (selector: string) =>
+      element.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
     return {
       fixture,
-      airing: () => element.querySelector('.airing')?.textContent?.replace(/\s+/g, ' ').trim() ?? null,
+      airing: () => text('.airing'),
+      progress: () => text('.progress:not(.airing)'),
     };
   }
 
@@ -168,9 +171,17 @@ describe('AnimeCardComponent next episode', () => {
     expect(airing()).toBe('Ep 8 in 1h');
   });
 
-  it('marks an aired episode that is not watched yet as new', () => {
-    const { airing } = render(7, NOW - 5 * HOUR);
-    expect(airing()).toBe('New Ep 8 out');
+  it('marks the episodes "New" while an aired one is not watched, apart from the airing line', () => {
+    const aired = render(7, NOW - 5 * HOUR);
+    expect(aired.airing()).toBe('Ep 8 out');
+    expect(aired.progress()).toBe('7 / 12 New');
+    TestBed.resetTestingModule();
+    // Episode 6 is out, episode 8 is still to come: "New" belongs to the episodes, not to "Ep 8 in …" (review of #22).
+    const behind = render(5, NOW + 2 * 24 * HOUR + 4 * HOUR);
+    expect(behind.airing()).toBe('Ep 8 in 2d 4h');
+    expect(behind.progress()).toBe('5 / 12 New');
+    TestBed.resetTestingModule();
+    expect(render(7, NOW + HOUR).progress()).toBe('7 / 12');
   });
 
   it('shows nothing once the aired episode is watched, or on another tab', () => {

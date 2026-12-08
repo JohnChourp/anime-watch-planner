@@ -7,14 +7,14 @@
     }
     <span class="card-text">
       <span class="title">{{ title() }}</span>
-      <span class="progress">{{ progressLabel() }}</span>
+      <span class="progress">
+        {{ progressLabel() }}
+        @if (nextEpisode()?.isNew) {
+          <span class="new">New</span>
+        }
+      </span>
       @if (nextEpisodeLabel(); as airing) {
-        <span class="progress airing">
-          @if (nextEpisode()?.isNew) {
-            <span class="new">New</span>
-          }
-          {{ airing }}
-        </span>
+        <span class="progress airing">{{ airing }}</span>
       }
       @if (order()) {
         <span class="progress order">{{ order() }}</span>

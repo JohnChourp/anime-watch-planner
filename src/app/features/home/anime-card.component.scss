@@ -83,10 +83,10 @@ button {
   font-weight: 600;
 }
 
-// "New" before "Ep 8 out": an aired episode not watched yet (B2.1).
+// "7 / 12 New": an aired episode not watched yet (B2.1). On the episodes, not on "Ep 8 in …" (review of #22).
 .new {
   display: inline-block;
-  margin-inline-end: var(--app-space-1);
+  margin-inline-start: var(--app-space-1);
   padding: 0 var(--app-space-2);
   border-radius: 99px;
   background: var(--ion-color-primary);

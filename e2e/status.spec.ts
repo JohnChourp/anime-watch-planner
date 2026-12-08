@@ -734,7 +734,9 @@ test('shows when the next episode airs on the Watching cards, with no extra AniL
   await page.goto('/');
   const line = (title: string) => page.locator('app-anime-card').filter({ hasText: title }).locator('.airing');
   await expect(line('Weekly show')).toHaveText('Ep 8 in 2d 4h');
-  await expect(line('Aired show')).toHaveText('New Ep 8 out');
+  await expect(line('Aired show')).toHaveText('Ep 8 out');
+  await expect(page.locator('app-anime-card').filter({ hasText: 'Aired show' }).locator('.new')).toBeVisible();
+  await expect(page.locator('app-anime-card').filter({ hasText: 'Weekly show' }).locator('.new')).toHaveCount(0);
   await page.clock.fastForward(60_000);
   await expect(line('Weekly show')).toHaveText('Ep 8 in 2d 3h');
   expect(calls).toEqual({ viewer: 1, list: 1, other: 0 });
