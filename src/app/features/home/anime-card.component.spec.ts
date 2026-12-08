@@ -30,6 +30,7 @@ describe('AnimeCardComponent +1 on the last episode', () => {
     const order: string[] = [];
     const list = {
       entries,
+      fetchedAt: signal(null),
       progressEdits: signal(new Map()),
       statusEdits: signal(new Map()),
       shownProgress: (e: ListEntry) => e.progress,
@@ -110,5 +111,82 @@ describe('AnimeCardComponent +1 on the last episode', () => {
     await card['plusOne']();
     expect(list.changeProgress).toHaveBeenCalledExactlyOnceWith(1, 12);
     expect(alerts.create).not.toHaveBeenCalled();
+  });
+});
+
+/** B2.1 (ClickUp 1amndjnuf7z): the next episode of a show watched while it airs, from the data on the device. */
+describe('AnimeCardComponent next episode', () => {
+  const HOUR = 3600_000;
+  const NOW = Date.UTC(2026, 11, 8, 10, 0);
+
+  function render(progress: number, airingAt: number, status: ListStatus = 'CURRENT') {
+    const value = {
+      id: 1,
+      status,
+      progress,
+      updatedAt: Math.floor((NOW - HOUR) / 1000),
+      media: {
+        id: 101,
+        episodes: 12,
+        status: 'RELEASING',
+        title: { romaji: 'Bravo', english: null },
+        nextEpisode: { episode: 8, airingAt: Math.floor(airingAt / 1000) },
+      },
+    } as ListEntry;
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: ListService,
+          useValue: {
+            fetchedAt: signal(NOW - 20 * 24 * HOUR),
+            progressEdits: signal(new Map()),
+            statusEdits: signal(new Map()),
+            shownProgress: (e: ListEntry) => e.progress,
+          },
+        },
+        { provide: AuthService, useValue: { viewer: signal({ id: 7, name: 'me' }) } },
+        { provide: AlertController, useValue: {} },
+      ],
+    });
+    const fixture = TestBed.createComponent(AnimeCardComponent);
+    fixture.componentRef.setInput('entry', value);
+    fixture.componentRef.setInput('title', 'Bravo');
+    fixture.componentRef.setInput('now', NOW);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const text = (selector: string) =>
+      element.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+    return {
+      fixture,
+      airing: () => text('.airing'),
+      progress: () => text('.progress:not(.airing)'),
+    };
+  }
+
+  it('counts down on the card and follows the clock it is given', () => {
+    const { fixture, airing } = render(7, NOW + 2 * 24 * HOUR + 4 * HOUR);
+    expect(airing()).toBe('Ep 8 in 2d 4h');
+    fixture.componentRef.setInput('now', NOW + 2 * 24 * HOUR + 3 * HOUR);
+    fixture.detectChanges();
+    expect(airing()).toBe('Ep 8 in 1h');
+  });
+
+  it('marks the episodes "New" while an aired one is not watched, apart from the airing line', () => {
+    const aired = render(7, NOW - 5 * HOUR);
+    expect(aired.airing()).toBe('Ep 8 out');
+    expect(aired.progress()).toBe('7 / 12 New');
+    TestBed.resetTestingModule();
+    // Episode 6 is out, episode 8 is still to come: "New" belongs to the episodes, not to "Ep 8 in …" (review of #22).
+    const behind = render(5, NOW + 2 * 24 * HOUR + 4 * HOUR);
+    expect(behind.airing()).toBe('Ep 8 in 2d 4h');
+    expect(behind.progress()).toBe('5 / 12 New');
+    TestBed.resetTestingModule();
+    expect(render(7, NOW + HOUR).progress()).toBe('7 / 12');
+  });
+
+  it('shows nothing once the aired episode is watched, or on another tab', () => {
+    expect(render(8, NOW - 5 * HOUR).airing()).toBeNull();
+    TestBed.resetTestingModule();
+    expect(render(7, NOW + HOUR, 'PLANNING').airing()).toBeNull();
   });
 });

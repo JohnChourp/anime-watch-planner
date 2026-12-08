@@ -697,3 +697,47 @@ test('groups each franchise in watch order and names the pieces missing from the
   await expect(page.getByRole('list', { name: 'Alone' }).locator('.order')).toHaveCount(0);
   await expect(page.locator('.card-main .title')).toHaveText(['Alone', 'Titan', 'Titan Season 3']);
 });
+
+test('shows when the next episode airs on the Watching cards, with no extra AniList call (B2.1)', async ({ page }) => {
+  const now = Date.UTC(2026, 11, 8, 10, 0);
+  const hour = 3600_000;
+  await page.clock.install({ time: now });
+  const show = (id: number, title: string, airingAt: number) => {
+    const row = entry(id, title, 'CURRENT');
+    return {
+      ...row,
+      progress: 7,
+      updatedAt: Math.floor(now / 1000) - 60,
+      media: {
+        ...row.media,
+        episodes: 12,
+        status: 'RELEASING',
+        nextAiringEpisode: { episode: 8, airingAt: Math.floor(airingAt / 1000) },
+      },
+    };
+  };
+  const entries = [show(11, 'Weekly show', now + 2 * 24 * hour + 4 * hour), show(22, 'Aired show', now - 5 * hour)];
+  const calls = { viewer: 0, list: 0, other: 0 };
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    const { query } = route.request().postDataJSON();
+    if (query.includes('Viewer')) {
+      calls.viewer++;
+      return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
+    }
+    if (query.includes('MediaListCollection')) {
+      calls.list++;
+      return route.fulfill({ json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries }] } } } });
+    }
+    calls.other++;
+    return route.fulfill({ status: 500, json: {} });
+  });
+  await page.goto('/');
+  const line = (title: string) => page.locator('app-anime-card').filter({ hasText: title }).locator('.airing');
+  await expect(line('Weekly show')).toHaveText('Ep 8 in 2d 4h');
+  await expect(line('Aired show')).toHaveText('Ep 8 out');
+  await expect(page.locator('app-anime-card').filter({ hasText: 'Aired show' }).locator('.new')).toBeVisible();
+  await expect(page.locator('app-anime-card').filter({ hasText: 'Weekly show' }).locator('.new')).toHaveCount(0);
+  await page.clock.fastForward(60_000);
+  await expect(line('Weekly show')).toHaveText('Ep 8 in 2d 3h');
+  expect(calls).toEqual({ viewer: 1, list: 1, other: 0 });
+});
