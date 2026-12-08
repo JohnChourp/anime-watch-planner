@@ -59,12 +59,27 @@ describe('nextEpisode', () => {
   });
 
   it('says an aired episode is out and marks it new while it is not watched, never guessing the next one', () => {
-    const aired = entry({ airingAt: NOW - 5 * HOUR, updatedAt: NOW - 30 * DAY });
+    const aired = entry({ airingAt: NOW - 5 * HOUR, updatedAt: NOW - 3 * DAY });
     expect(nextEpisode(aired, 7, null, NOW)).toEqual({ episode: 8, airingAt: null, exact: true, isNew: true });
     expect(label(aired)).toBe('Ep 8 out');
     expect(label(entry({ airingAt: NOW }))).toBe('Ep 8 out');
     expect(label(aired, 8)).toBeNull();
     expect(label(aired, 9)).toBeNull();
+    // Under 7 days old when it was due, so still "out" though older than that now: a weekly show left for a while.
+    const weekly = entry({ airingAt: NOW - 5 * DAY, updatedAt: NOW - 8 * DAY });
+    expect(label(weekly, 7, null)).toBe('Ep 8 out');
+    expect(label(entry({ airingAt: NOW - HOUR, updatedAt: NOW - HOUR - AIRING_EXACT_MS }), 7, null)).toBe('Ep 8 out');
+  });
+
+  it('keeps the day with "~" once the time passes, when the data was already older than 7 days by then', () => {
+    // AniList may have delayed it since (review of #22, round 3): no "out", and no "New" for that episode.
+    const stale = entry({ airingAt: NOW - HOUR, updatedAt: NOW - HOUR - AIRING_EXACT_MS - 1000 });
+    expect(nextEpisode(stale, 7, null, NOW)).toMatchObject({ episode: 8, exact: false, isNew: false });
+    expect(label(stale, 7, null)).toMatch(/^Ep 8 ~\w{3} \d{1,2} Dec$/);
+    // An earlier aired episode is still new.
+    expect(nextEpisode(stale, 5, null, NOW)?.isNew).toBe(true);
+    // Data a day old when it was due, after a pull down for example: "out".
+    expect(label(stale, 7, NOW - DAY)).toBe('Ep 8 out');
   });
 
   it('shows nothing when the user is already past the next episode AniList gives (an early stream)', () => {

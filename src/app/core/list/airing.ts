@@ -13,7 +13,10 @@ export interface NextEpisode {
   episode: number;
   /** Device time (ms) it airs, or null: it has aired since the data came. */
   airingAt: number | null;
-  /** The airing data is under 7 days old, so the time is shown to the minute; otherwise the day only. */
+  /**
+   * The airing data is under 7 days old, so the time is shown to the minute; otherwise the day only. Once the time has
+   * passed, the data must have been under 7 days old when the episode was due.
+   */
   exact: boolean;
   /** An episode has aired that the user has not watched: the "New" mark. */
   isNew: boolean;
@@ -23,9 +26,11 @@ export interface NextEpisode {
  * The next episode of a show the user watches while it airs (Watching and AniList's RELEASING, the shows AV-2 calls
  * "Airing weekly"), or null. `fetchedAt` is when the list was last fetched in full; an entry AniList sent since,
  * after a +1 for example, carries a newer `updatedAt`. Once the time has passed, the card says only that the episode
- * is out. Nothing is shown once the user has watched AniList's next episode, aired or not (a platform may stream it
- * before the broadcast time AniList gives): the next one is never guessed, as a show can pause for two or three weeks
- * (10 of the 50 most popular airing shows had such a break, measured 2026-12-08).
+ * is out; if the data was already older than 7 days by then, it keeps the day with "~" and marks nothing new for that
+ * episode, until fresh data comes (pull down or +1). Nothing is shown once the user has watched AniList's next
+ * episode, aired or not (a platform may stream it before the broadcast time AniList gives): the next one is never
+ * guessed, as a show can pause for two or three weeks (10 of the 50 most popular airing shows had such a break,
+ * measured 2026-12-08).
  */
 export function nextEpisode(
   entry: ListEntry,
@@ -37,14 +42,14 @@ export function nextEpisode(
   if (entry.status !== 'CURRENT' || entry.media.status !== 'RELEASING' || !next) return null;
   if (progress >= next.episode) return null;
   const airingAt = next.airingAt * 1000;
-  if (airingAt <= now) return { episode: next.episode, airingAt: null, exact: true, isNew: true };
   const dataAt = Math.max(fetchedAt ?? 0, entry.updatedAt * 1000);
-  return {
-    episode: next.episode,
-    airingAt,
-    exact: now - dataAt <= AIRING_EXACT_MS,
-    isNew: progress < next.episode - 1,
-  };
+  const behind = progress < next.episode - 1;
+  if (airingAt <= now) {
+    // Data already over 7 days old when the episode was due: it may have been delayed, so "~day" stays (#22, round 3).
+    if (airingAt - dataAt > AIRING_EXACT_MS) return { episode: next.episode, airingAt, exact: false, isNew: behind };
+    return { episode: next.episode, airingAt: null, exact: true, isNew: true };
+  }
+  return { episode: next.episode, airingAt, exact: now - dataAt <= AIRING_EXACT_MS, isNew: behind };
 }
 
 /** "Ep 8 in 2d 4h", "Ep 8 ~Fri 11 Dec" when the data is older than 7 days, or "Ep 8 out". */
