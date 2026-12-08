@@ -11,7 +11,10 @@ export const AIRING_EXACT_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface NextEpisode {
   episode: number;
-  /** Device time (ms) it airs, or null: it has aired since the data came. */
+  /**
+   * Device time (ms) it airs, or null once it has aired. A past time stays when the data was already over 7 days old
+   * then, for "~day" (review of #22, round 3).
+   */
   airingAt: number | null;
   /**
    * The airing data is under 7 days old, so the time is shown to the minute; otherwise the day only. Once the time has
@@ -52,7 +55,10 @@ export function nextEpisode(
   return { episode: next.episode, airingAt, exact: now - dataAt <= AIRING_EXACT_MS, isNew: behind };
 }
 
-/** "Ep 8 in 2d 4h", "Ep 8 ~Fri 11 Dec" when the data is older than 7 days, or "Ep 8 out". */
+/**
+ * "Ep 8 in 2d 4h", "Ep 8 ~Fri 11 Dec" when the data is older than 7 days (a day already past if the data was that old
+ * when the episode was due), or "Ep 8 out".
+ */
 export function nextEpisodeLabel(next: NextEpisode, now: number): string {
   if (next.airingAt === null) return `Ep ${next.episode} out`;
   if (!next.exact) {
