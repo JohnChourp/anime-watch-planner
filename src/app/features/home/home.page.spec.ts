@@ -212,19 +212,20 @@ describe('HomePage names (G4)', () => {
 });
 
 describe('HomePage search in my list (B1.4)', () => {
-  const entry = (id: number, status: string, english: string | null, romaji: string) => ({
+  const entry = (id: number, status: string, english: string | null, romaji: string, more: object = {}) => ({
     id,
     status,
     progress: 0,
-    media: { id: id + 100, title: { english, romaji }, format: 'TV', status: 'FINISHED', relations: [] },
+    media: { id: id + 100, title: { english, romaji }, format: 'TV', status: 'FINISHED', relations: [], ...more },
   });
-  function setUp(viewer: unknown = { id: 7, name: 'me' }) {
+  function setUp(viewer: unknown = { id: 7, name: 'me' }, extra: ReturnType<typeof entry>[] = []) {
     const list = {
       entries: signal([
         entry(1, 'CURRENT', 'Frieren: Beyond Journey’s End', 'Sousou no Frieren'),
         entry(2, 'PLANNING', null, 'Frieren no Mahou'),
         entry(3, 'COMPLETED', 'Re:ZERO -Starting Life in Another World-', 'Re:Zero kara Hajimeru Isekai Seikatsu'),
         entry(4, 'CURRENT', 'Solo EN', 'Solo'),
+        ...extra,
       ]),
       fetchedAt: signal(1),
       checkedAt: signal(1),
@@ -277,6 +278,18 @@ describe('HomePage search in my list (B1.4)', () => {
     type('ZERO re');
     expect(titles()).toEqual(['Re:ZERO -Starting Life in Another World-']);
     expect(element.querySelector('.elsewhere')).toBeNull();
+  });
+
+  it('finds a namesake by the year and format its card shows (review of #23)', () => {
+    const { element, type, titles } = setUp(undefined, [
+      entry(5, 'COMPLETED', 'Hellsing', 'Hellsing', { seasonYear: 2001 }),
+      entry(6, 'PLANNING', 'Hellsing', 'Hellsing', { seasonYear: 2006, format: 'OVA' }),
+    ]);
+    type('hellsing ova');
+    expect(titles()).toEqual(['Hellsing (2006, OVA)']);
+    type('hellsing');
+    expect(titles()).toEqual(['Hellsing (2001, TV)', 'Hellsing (2006, OVA)']);
+    expect(element.querySelector('.found')?.textContent).toContain('2 found');
   });
 
   it('says when nothing matches, and offers the same words on AniList', () => {

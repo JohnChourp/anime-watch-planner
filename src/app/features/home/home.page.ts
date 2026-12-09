@@ -21,7 +21,7 @@ import {
 import { AuthService } from '../../core/auth/auth.service';
 import type { ListEntry, ListStatus } from '../../core/list/anilist-list';
 import { groupFranchises, type FranchiseItem } from '../../core/list/franchise';
-import { matchesWords, searchWords, titleSearchText } from '../../core/list/list-search';
+import { matchesWords, searchText, searchWords, titleSearchText } from '../../core/list/list-search';
 import { ListService } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
 import { ContentMarksService } from '../../core/next/content-marks.service';
@@ -156,10 +156,22 @@ export class HomePage {
   protected readonly searching = computed(() => this.words().length > 0);
   /** The tab to come back to when the search is cleared. */
   private tabBeforeSearch: ListStatus | null = null;
-  /** Each entry's titles, ready to match, once per list rather than on every letter typed. */
-  private readonly searchTexts = computed(
-    () => new Map((this.list.entries() ?? []).map((entry) => [entry.id, titleSearchText(entry.media.title)])),
-  );
+  /**
+   * Each entry's titles, ready to match, once per list rather than on every letter typed. The card's own name is
+   * searched too, so the year and format of a namesake ("Hellsing (2006, OVA)") find it (review of #23).
+   */
+  private readonly searchTexts = computed(() => {
+    const english = this.titleLabels();
+    const romaji = this.romajiLabels();
+    return new Map(
+      (this.list.entries() ?? []).map(({ id, media }) => [
+        id,
+        [titleSearchText(media.title), searchText(english.get(media.id) ?? ''), searchText(romaji.get(media.id) ?? '')]
+          .filter(Boolean)
+          .join(' '),
+      ]),
+    );
+  });
   /**
    * The cards that match the words, from all six tabs, by title, each with its tab ("Planning · #2 of 7"). On the
    * device only: no AniList call (B1.4).
