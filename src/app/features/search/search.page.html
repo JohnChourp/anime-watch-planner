@@ -12,6 +12,7 @@
       inputmode="search"
       enterkeyhint="search"
       [debounce]="debounce"
+      [value]="initial"
       (ionInput)="onSearch($event.detail.value)"
     ></ion-searchbar>
   </ion-toolbar>

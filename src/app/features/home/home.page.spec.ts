@@ -1,7 +1,8 @@
 import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { By } from '@angular/platform-browser';
+import { provideRouter, RouterLink } from '@angular/router';
 import { AlertController } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth/auth.service';
@@ -207,6 +208,110 @@ describe('HomePage names (G4)', () => {
       null,
     );
     expect(page.groups()[0].cards.map((card) => card.title)).toEqual(['One EN', 'Two EN']);
+  });
+});
+
+describe('HomePage search in my list (B1.4)', () => {
+  const entry = (id: number, status: string, english: string | null, romaji: string) => ({
+    id,
+    status,
+    progress: 0,
+    media: { id: id + 100, title: { english, romaji }, format: 'TV', status: 'FINISHED', relations: [] },
+  });
+  function setUp(viewer: unknown = { id: 7, name: 'me' }) {
+    const list = {
+      entries: signal([
+        entry(1, 'CURRENT', 'Frieren: Beyond Journey’s End', 'Sousou no Frieren'),
+        entry(2, 'PLANNING', null, 'Frieren no Mahou'),
+        entry(3, 'COMPLETED', 'Re:ZERO -Starting Life in Another World-', 'Re:Zero kara Hajimeru Isekai Seikatsu'),
+        entry(4, 'CURRENT', 'Solo EN', 'Solo'),
+      ]),
+      fetchedAt: signal(1),
+      checkedAt: signal(1),
+      refreshing: signal(false),
+      statusEdits: signal(new Map()),
+      progressEdits: signal(new Map()),
+      shownProgress: () => 0,
+      unsavedMediaIds: signal(new Set()),
+      message: signal<string | null>(null),
+      now: signal(1),
+      ownerName: signal(null),
+      refresh: async () => undefined,
+    };
+    const auth = { status: signal('signedIn'), viewer: signal(viewer), message: signal(null) };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.overrideProvider(ListService, { useValue: list });
+    TestBed.overrideProvider(AuthService, { useValue: auth });
+    TestBed.overrideProvider(ContentMarksService, { useValue: { marks } });
+    const fixture = TestBed.createComponent(HomePage);
+    fixture.detectChanges();
+    const page = fixture.componentInstance as unknown as {
+      onSearch(value: string): void;
+      toggle(id: number): void;
+      tab(): string;
+      chooseTab(status: string): void;
+    };
+    const element = fixture.nativeElement as HTMLElement;
+    const type = (value: string) => {
+      page.onSearch(value);
+      fixture.detectChanges();
+    };
+    const titles = () => [...element.querySelectorAll('app-anime-card .title')].map((node) => node.textContent?.trim());
+    return { fixture, page, element, type, titles };
+  }
+
+  it('finds part of a title in every tab at once, and names the tab of each', () => {
+    const { element, type, titles } = setUp();
+    expect(element.querySelector('ion-searchbar')?.getAttribute('placeholder')).toBe('Search your list');
+    expect(titles()).toEqual(['Frieren: Beyond Journey’s End', 'Solo EN']); // Watching, before searching.
+    type('frie');
+    expect(element.querySelector('ion-segment')).toBeNull();
+    expect(element.querySelector('.cards')?.getAttribute('aria-label')).toBe('Search results');
+    expect(titles()).toEqual(['Frieren no Mahou', 'Frieren: Beyond Journey’s End']);
+    expect([...element.querySelectorAll('app-anime-card .order')].map((node) => node.textContent?.trim())).toEqual([
+      'Planning',
+      'Watching',
+    ]);
+    expect(element.querySelector('.found')?.textContent).toContain('2 found');
+    type('ZERO re');
+    expect(titles()).toEqual(['Re:ZERO -Starting Life in Another World-']);
+    expect(element.querySelector('.elsewhere')).toBeNull();
+  });
+
+  it('says when nothing matches, and offers the same words on AniList', () => {
+    const { fixture, element, type } = setUp();
+    type(' naruto ');
+    expect(element.querySelector('.found')?.textContent).toContain('Nothing in your list matches “naruto”.');
+    const link = fixture.debugElement.query(By.css('.elsewhere')).injector.get(RouterLink);
+    expect(link.urlTree?.toString()).toBe('/search?q=naruto');
+  });
+
+  it('offers no AniList search while signed out of AniList', () => {
+    const { element, type } = setUp(null);
+    type('naruto');
+    expect(element.querySelector('.found')?.textContent).toContain('Nothing in your list matches');
+    expect(element.querySelector('.elsewhere')).toBeNull();
+  });
+
+  it('goes back to the tab the user was on when the search is cleared', () => {
+    const { page, element, type, titles } = setUp();
+    page.chooseTab('COMPLETED');
+    type('frieren');
+    page.toggle(2); // A Planning card, opened from the results.
+    expect(page.tab()).toBe('PLANNING');
+    type('');
+    expect(page.tab()).toBe('COMPLETED');
+    expect(element.querySelector('ion-segment')).toBeTruthy();
+    expect(titles()).toEqual(['Re:ZERO -Starting Life in Another World-']);
+    expect(element.querySelector('[aria-expanded="true"]')).toBeNull();
+  });
+
+  it('keeps the tabs for text with no letters or digits', () => {
+    const { element, type } = setUp();
+    type(' -?! ');
+    expect(element.querySelector('ion-segment')).toBeTruthy();
+    expect(element.querySelector('.found')).toBeNull();
   });
 });
 

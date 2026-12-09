@@ -33,6 +33,38 @@
     <p class="message" role="alert">{{ message }}</p>
     } @if (list.entries(); as entries) { @if (entries.length) {
     <div class="editor">
+      <ion-searchbar
+        class="find"
+        placeholder="Search your list"
+        aria-label="Search your list"
+        inputmode="search"
+        enterkeyhint="search"
+        showClearButton="always"
+        [value]="query()"
+        (ionInput)="onSearch($event.detail.value)"
+      ></ion-searchbar>
+      @if (searching()) {
+      <p class="found" role="status">{{ foundLabel() }}</p>
+      @if (results().length) {
+      <ul class="cards" aria-label="Search results">
+        @for (card of results(); track card.entry.id) {
+        <li>
+          <app-anime-card
+            [entry]="card.entry"
+            [title]="card.title"
+            [order]="card.order"
+            [open]="card.entry.id === selectedId()"
+            [now]="now()"
+            (toggled)="toggle(card.entry.id)"
+          />
+        </li>
+        }
+      </ul>
+      } @else if (auth.viewer()) {
+      <ion-button class="elsewhere" fill="outline" routerLink="/search" [queryParams]="{ q: query().trim() }">
+        Search AniList
+      </ion-button>
+      } } @else {
       <ion-segment
         scrollable
         aria-label="Lists by status"
@@ -73,6 +105,7 @@
         <li class="empty">No anime in {{ tabLabel() }}.</li>
         }
       </ul>
+      }
     </div>
     } @else {
     <p>Your AniList anime list is empty.</p>

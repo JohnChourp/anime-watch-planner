@@ -71,3 +71,63 @@ test('searches once after typing pauses and adds the chosen anime with its statu
   await expect(page.getByText('In your list')).toBeVisible();
   expect(searches).toEqual(['frieren']);
 });
+
+test('finds an anime of the list in every tab with no AniList call, and offers AniList when nothing matches (B1.4)', async ({
+  page,
+}) => {
+  const calls: string[] = [];
+  const entry = (id: number, status: string, english: string | null, romaji: string) => ({
+    id,
+    status,
+    progress: 1,
+    score: 0,
+    repeat: 0,
+    updatedAt: 100,
+    startedAt: null,
+    completedAt: null,
+    media: { ...media(id + 100, romaji), title: { romaji, english } },
+  });
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    const { query, variables } = route.request().postDataJSON();
+    if (query.includes('Viewer')) {
+      calls.push('Viewer');
+      return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
+    }
+    if (query.includes('MediaListCollection')) {
+      calls.push('list');
+      const entries = [
+        entry(1, 'CURRENT', 'Frieren: Beyond Journey’s End', 'Sousou no Frieren'),
+        entry(2, 'PLANNING', null, 'Frieren no Mahou'),
+        entry(3, 'COMPLETED', 'Re:ZERO -Starting Life in Another World-', 'Re:Zero kara Hajimeru Isekai Seikatsu'),
+      ];
+      return route.fulfill({ json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries }] } } } });
+    }
+    expect(query).toContain('isAdult: false');
+    calls.push(`search ${variables.search}`);
+    return route.fulfill({ json: { data: { Page: { media: [media(20, 'Naruto')] } } } });
+  });
+  await page.goto('/');
+  await expect(page.locator('ion-segment')).toBeVisible();
+  expect(calls).toEqual(['Viewer', 'list']);
+
+  const box = page.getByRole('search', { name: 'Search your list' }).getByRole('searchbox');
+  await box.pressSequentially('frie', { delay: 40 });
+  const results = page.getByRole('list', { name: 'Search results' });
+  await expect(results.locator('.title')).toHaveText(['Frieren no Mahou', 'Frieren: Beyond Journey’s End']);
+  await expect(results.locator('.order')).toHaveText(['Planning', 'Watching']);
+  await expect(page.locator('ion-segment')).toHaveCount(0);
+  expect(calls).toEqual(['Viewer', 'list']);
+
+  await box.fill('');
+  await expect(page.locator('ion-segment')).toBeVisible();
+  await box.pressSequentially('naruto', { delay: 40 });
+  await expect(page.getByText('Nothing in your list matches “naruto”.')).toBeVisible();
+  expect(calls).toEqual(['Viewer', 'list']);
+  await expect(page.getByRole('list', { name: 'Search results' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Search AniList' }).click();
+  await expect(page.getByRole('search', { name: 'Search AniList for an anime' }).getByRole('searchbox')).toHaveValue(
+    'naruto',
+  );
+  await expect(page.getByRole('button', { name: /Naruto/ })).toBeVisible();
+  expect(calls).toEqual(['Viewer', 'list', 'search naruto']);
+});
