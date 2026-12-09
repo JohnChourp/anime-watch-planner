@@ -77,11 +77,21 @@
         </ion-segment-button>
         }
       </ion-segment>
+      @if (tabBacklog(); as left) {
+      <div class="backlog">
+        <p>{{ left.label }}</p>
+        @if (left.pace) {
+        <p class="pace">{{ left.pace }}</p>
+        }
+      </div>
+      }
       <ul class="cards" [attr.aria-label]="tabLabel()">
         @for (group of groups(); track group.key) {
         <li [class.franchise]="group.many">
           @if (group.many) {
           <h3>{{ group.title }}</h3>
+          } @if (group.left) {
+          <p class="left">{{ group.left }}</p>
           }
           <ul class="group" [attr.aria-label]="group.title">
             @for (card of group.cards; track card.entry.id) {

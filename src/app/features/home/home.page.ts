@@ -20,6 +20,7 @@ import {
 
 import { AuthService } from '../../core/auth/auth.service';
 import type { ListEntry, ListStatus } from '../../core/list/anilist-list';
+import { backlog, backlogLabel, BACKLOG_STATUSES, paceLabel, watchPace } from '../../core/list/backlog';
 import { groupFranchises, type FranchiseItem } from '../../core/list/franchise';
 import { matchesWords, searchText, searchWords, titleSearchText } from '../../core/list/list-search';
 import { ListService } from '../../core/list/list.service';
@@ -141,13 +142,30 @@ export class HomePage {
    */
   protected readonly groups = computed(() => {
     const tab = this.tab();
+    const counted = BACKLOG_STATUSES.includes(tab);
     const groups = [];
     for (const { key, many, title, cards: all, missing } of this.named()) {
       const cards = all.filter((card) => card.entry.status === tab);
       if (!cards.length) continue;
-      groups.push({ key, title: many ? title : cards[0].title, many, cards, missing });
+      // What is left of a franchise's cards in this tab (B4.2); one card already shows its own episodes.
+      const left = counted && cards.length > 1 ? backlogLabel(backlog(cards.map((card) => card.entry))) : null;
+      groups.push({ key, title: many ? title : cards[0].title, many, cards, missing, left });
     }
     return groups.sort((a, b) => a.title.localeCompare(b.title));
+  });
+  /** Episodes a day over the last 12 months, from the anime finished in them (B4.2, decision 2). */
+  private readonly pace = computed(() => watchPace(this.list.entries() ?? [], this.now()));
+  /**
+   * "942 episodes left · about 16 days" and when they could be done, for the tab shown (B4.2): Watching, Planning,
+   * Rewatching and Paused only. From the list on the device, no AniList call.
+   */
+  protected readonly tabBacklog = computed(() => {
+    const tab = this.tab();
+    if (!BACKLOG_STATUSES.includes(tab)) return null;
+    const entries = (this.list.entries() ?? []).filter((entry) => entry.status === tab);
+    if (!entries.length) return null;
+    const totals = backlog(entries);
+    return { label: backlogLabel(totals), pace: paceLabel(totals.episodes, this.pace(), this.now()) };
   });
   /** What is typed in "Search your list" (B1.4). */
   protected readonly query = signal('');
