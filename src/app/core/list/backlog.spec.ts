@@ -3,9 +3,10 @@ import { testEntry } from '../next/test-entries';
 import { backlog, backlogLabel, episodesLeft, paceLabel, timeLabel, watchPace } from './backlog';
 
 describe('backlog (B4.2)', () => {
-  it('counts the episodes after the progress, and all of them in Planning', () => {
+  it('counts the episodes after the progress, in every tab, as What next does', () => {
     expect(episodesLeft(testEntry({ id: 1, status: 'CURRENT', episodes: 12, progress: 5 }))).toBe(7);
     expect(episodesLeft(testEntry({ id: 2, status: 'PLANNING', episodes: 24 }))).toBe(24);
+    expect(episodesLeft(testEntry({ id: 5, status: 'PLANNING', episodes: 24, progress: 4 }))).toBe(20);
     expect(episodesLeft(testEntry({ id: 3, status: 'CURRENT', episodes: 12, progress: 14 }))).toBe(0);
     expect(episodesLeft(testEntry({ id: 4, status: 'CURRENT', episodes: null, progress: 3 }))).toBeNull();
   });
@@ -83,5 +84,12 @@ describe('watch pace (B4.2, decision 2)', () => {
   it('says nothing with no pace or nothing left', () => {
     expect(paceLabel(942, null, now)).toBeNull();
     expect(paceLabel(0, 2.7, now)).toBeNull();
+  });
+
+  it('gives no date under one episode a month, rather than "1 a month" and a year centuries away (review of #24)', () => {
+    // One movie finished in 12 months.
+    expect(paceLabel(942, 1 / 365, now)).toBeNull();
+    expect(paceLabel(942, 11 / 365, now)).toBeNull();
+    expect(paceLabel(12, 12 / 365, now)).toBe('At your pace, about 1 a month: done around Dec 2027');
   });
 });

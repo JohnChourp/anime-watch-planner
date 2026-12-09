@@ -20,8 +20,10 @@ export interface Backlog {
 const DAY_MS = 86_400_000;
 /** The pace looks back this far. */
 const PACE_DAYS = 365;
+/** Under one episode a month (12 in the 12 months) the pace says nothing useful, so no date (review of #24). */
+const MIN_PACE_EPISODES = 12;
 
-/** Episodes left of one entry: all of them in Planning, the rest after its progress elsewhere; null when unknown. */
+/** Episodes left of one entry: those after its progress, in every tab, as What next counts them; null when unknown. */
 export function episodesLeft(entry: ListEntry): number | null {
   const total = entry.media.episodes;
   if (total == null) return null;
@@ -77,20 +79,20 @@ export function watchPace(entries: readonly ListEntry[], now: number): number | 
   return episodes > 0 ? episodes / PACE_DAYS : null;
 }
 
-/** "At your pace, about 2.7 a day: done around Nov 2027"; null with no pace or nothing left. */
+/** "At your pace, about 2.7 a day: done around Nov 2027"; null with no pace, one under 1 a month, or nothing left. */
 export function paceLabel(episodes: number, pace: number | null, now: number): string | null {
-  if (!pace || !episodes) return null;
+  if (!pace || Math.round(pace * PACE_DAYS) < MIN_PACE_EPISODES || !episodes) return null;
   const done = new Date((calendarDay(now) + Math.ceil(episodes / pace)) * DAY_MS);
   const month = done.toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
   return `At your pace, about ${rateLabel(pace)}: done around ${month}`;
 }
 
-/** "2.7 a day", "4 a week" or "2 a month". */
+/** "2.7 a day", "4 a week" or "2 a month"; never under 1 a month (`paceLabel` stops there). */
 function rateLabel(perDay: number): string {
   if (perDay >= 1) return `${Math.round(perDay * 10) / 10} a day`;
   const perWeek = Math.round(perDay * 7);
   if (perWeek >= 1) return `${perWeek} a week`;
-  return `${Math.max(1, Math.round(perDay * 30))} a month`;
+  return `${Math.round(perDay * 30)} a month`;
 }
 
 /** Days since 1970 of this device's calendar day. */

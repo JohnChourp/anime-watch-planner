@@ -330,8 +330,14 @@ describe('HomePage search in my list (B1.4)', () => {
 });
 
 describe('HomePage time left (B4.2)', () => {
-  // 2026-12-09 18:00 on this device.
+  // 2026-12-09 18:00 on this device. The page takes the later of its own clock and the list's, so the clock is set
+  // too: otherwise the 12-month window and the month of "done around" would move with the day the tests run.
   const now = new Date(2026, 11, 9, 18).getTime();
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+  });
+  afterEach(() => vi.useRealTimers());
   function setUp() {
     const list = {
       entries: signal([
