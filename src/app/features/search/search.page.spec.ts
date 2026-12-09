@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
 import type { Media } from '../../core/list/anilist-list';
@@ -22,7 +22,7 @@ const frieren = {
 } satisfies Media;
 
 describe('SearchPage', () => {
-  function render(listed: boolean) {
+  function render(listed: boolean, q?: string) {
     const added: unknown[] = [];
     const list = {
       entries: signal(listed ? [{ id: 5, status: 'COMPLETED', media: frieren }] : []),
@@ -35,16 +35,20 @@ describe('SearchPage', () => {
       state: signal('done'),
       results: signal([frieren]),
       message: signal(null),
-      search: async () => undefined,
+      search: vi.fn(async () => undefined),
     };
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    if (q !== undefined)
+      TestBed.overrideProvider(ActivatedRoute, {
+        useValue: { snapshot: { queryParamMap: convertToParamMap({ q }) } },
+      });
     TestBed.overrideProvider(ListService, { useValue: list });
     TestBed.overrideProvider(SearchService, { useValue: search });
     TestBed.overrideProvider(AuthService, { useValue: { viewer: signal({ id: 7, name: 'me' }) } });
     const fixture = TestBed.createComponent(SearchPage);
     fixture.detectChanges();
     const page = fixture.nativeElement as HTMLElement;
-    return { fixture, page, added };
+    return { fixture, page, added, search };
   }
 
   it('waits for a pause in typing before searching', () => {
@@ -52,6 +56,18 @@ describe('SearchPage', () => {
     expect(SEARCH_DEBOUNCE_MS).toBe(500);
     expect(page.querySelector('ion-searchbar')).toBeTruthy();
     expect(page.querySelector('.hint')?.textContent).toContain('at least 3 letters');
+  });
+
+  it('starts with the words of "Search AniList" on the list, and searches them at once (B1.4)', () => {
+    const { page, search } = render(false, 'frieren');
+    expect(search.search).toHaveBeenCalledExactlyOnceWith('frieren');
+    expect((page.querySelector('ion-searchbar') as HTMLElement & { value: string }).value).toBe('frieren');
+    expect(page.querySelector('.summary')?.textContent).toContain("Frieren: Beyond Journey's End");
+  });
+
+  it('starts empty when opened from Add', () => {
+    const { search } = render(false);
+    expect(search.search).not.toHaveBeenCalled();
   });
 
   it('focuses the search field when the page opens, so the keyboard shows', async () => {

@@ -9,6 +9,7 @@ import {
   IonLabel,
   IonRefresher,
   IonRefresherContent,
+  IonSearchbar,
   IonSegment,
   IonSegmentButton,
   IonSpinner,
@@ -20,6 +21,7 @@ import {
 import { AuthService } from '../../core/auth/auth.service';
 import type { ListEntry, ListStatus } from '../../core/list/anilist-list';
 import { groupFranchises, type FranchiseItem } from '../../core/list/franchise';
+import { matchesWords, searchText, searchWords, titleSearchText } from '../../core/list/list-search';
 import { ListService } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
 import { ContentMarksService } from '../../core/next/content-marks.service';
@@ -41,6 +43,7 @@ import { AnimeCardComponent } from './anime-card.component';
     IonSpinner,
     IonRefresher,
     IonRefresherContent,
+    IonSearchbar,
     IonSegment,
     IonSegmentButton,
     IonLabel,
@@ -102,38 +105,91 @@ export class HomePage {
   });
   protected readonly franchises = computed(() => groupFranchises(this.list.entries() ?? []));
   /**
-   * The titles of the chosen status by franchise, each in watch order (task 4.3, B1). Groups go by name, so a card
-   * never jumps while its episodes change. A franchise of one anime is a plain card, as before.
+   * Each franchise with its name and every card it has in the list, in watch order (task 4.3, B1), whatever their
+   * status: the tabs and the search (B1.4) show the same cards.
    */
-  protected readonly groups = computed(() => {
+  private readonly named = computed(() => {
     const englishLabels = this.titleLabels();
     const romajiLabels = this.romajiLabels();
-    const tab = this.tab();
     // The user's marks beat AniList here too (task 5.9, decision Γ; review of #19).
     const marks = this.marks.marks() ?? new Map();
     const tag = (item: FranchiseItem) => leftOutTag(marks.get(item.mediaId) ?? item.role);
-    const groups = [];
-    for (const { key, items } of this.franchises()) {
-      const cards = items.filter((item) => item.entry?.status === tab);
-      if (!cards.length) continue;
+    return this.franchises().map(({ key, items }) => {
       const many = items.length > 1;
       const head = items.find((item) => item.format === 'TV') ?? items[0];
       // One language per franchise: if a piece has no English title, the whole group reads in romaji.
       const name = many && items.some((item) => !item.title.english) ? romajiFirst : englishFirst;
       const labels = name === romajiFirst ? romajiLabels : englishLabels;
-      groups.push({
+      return {
         key,
-        title: many ? itemName(head, name) : (labels.get(cards[0].mediaId) ?? ''),
         many,
-        cards: cards.map((item) => ({
-          entry: item.entry as ListEntry,
-          title: labels.get(item.mediaId) ?? '',
-          order: [many ? `#${item.position} of ${items.length}` : '', tag(item)].filter(Boolean).join(' · '),
-        })),
+        title: itemName(head, name),
+        cards: items
+          .filter((item) => item.entry)
+          .map((item) => ({
+            entry: item.entry as ListEntry,
+            title: labels.get(item.mediaId) ?? '',
+            order: [many ? `#${item.position} of ${items.length}` : '', tag(item)].filter(Boolean).join(' · '),
+          })),
         missing: items.filter((item) => !item.entry).map((item) => missingLabel(item, name, tag(item))),
-      });
+      };
+    });
+  });
+  /**
+   * The titles of the chosen status by franchise, each in watch order (task 4.3, B1). Groups go by name, so a card
+   * never jumps while its episodes change. A franchise of one anime is a plain card, as before.
+   */
+  protected readonly groups = computed(() => {
+    const tab = this.tab();
+    const groups = [];
+    for (const { key, many, title, cards: all, missing } of this.named()) {
+      const cards = all.filter((card) => card.entry.status === tab);
+      if (!cards.length) continue;
+      groups.push({ key, title: many ? title : cards[0].title, many, cards, missing });
     }
     return groups.sort((a, b) => a.title.localeCompare(b.title));
+  });
+  /** What is typed in "Search your list" (B1.4). */
+  protected readonly query = signal('');
+  private readonly words = computed(() => searchWords(this.query()));
+  /** While the user searches, one list of every tab's matches takes the place of the tabs (decision 3α, 2026-12-09). */
+  protected readonly searching = computed(() => this.words().length > 0);
+  /** The tab to come back to when the search is cleared. */
+  private tabBeforeSearch: ListStatus | null = null;
+  /**
+   * Each entry's titles, ready to match, once per list rather than on every letter typed. The card's own name is
+   * searched too, so the year and format of a namesake ("Hellsing (2006, OVA)") find it (review of #23).
+   */
+  private readonly searchTexts = computed(() => {
+    const english = this.titleLabels();
+    const romaji = this.romajiLabels();
+    return new Map(
+      (this.list.entries() ?? []).map(({ id, media }) => [
+        id,
+        [titleSearchText(media.title), searchText(english.get(media.id) ?? ''), searchText(romaji.get(media.id) ?? '')]
+          .filter(Boolean)
+          .join(' '),
+      ]),
+    );
+  });
+  /**
+   * The cards that match the words, from all six tabs, by title, each with its tab ("Planning · #2 of 7"). On the
+   * device only: no AniList call (B1.4).
+   */
+  protected readonly results = computed(() => {
+    const words = this.words();
+    if (!words.length) return [];
+    const texts = this.searchTexts();
+    return this.named()
+      .flatMap((group) => group.cards)
+      .filter((card) => matchesWords(texts.get(card.entry.id) ?? '', words))
+      .map((card) => ({ ...card, order: [statusLabel(card.entry.status), card.order].filter(Boolean).join(' · ') }))
+      .sort((a, b) => a.title.localeCompare(b.title) || a.entry.id - b.entry.id);
+  });
+  /** "3 found", or what to do when the list has nothing that matches. */
+  protected readonly foundLabel = computed(() => {
+    const count = this.results().length;
+    return count ? `${count} found` : `Nothing in your list matches “${this.query().trim()}”.`;
   });
   /** "437 anime · updated today", or what is happening while there is no list yet. */
   protected readonly listSummary = computed(() => {
@@ -160,6 +216,18 @@ export class HomePage {
 
   protected toggle(id: number): void {
     this.selectedId.update((open) => (open === id ? null : id));
+  }
+
+  /**
+   * Each letter filters at once (B1.4) and closes the open card, as on the Add page. Opening a card while searching
+   * moves the hidden tab to its status, so clearing the search goes back to the tab the user was on.
+   */
+  protected onSearch(value: string | null | undefined): void {
+    const before = this.searching();
+    if (!before) this.tabBeforeSearch = this.tab();
+    this.query.set(value ?? '');
+    this.selectedId.set(null);
+    if (before && !this.searching() && this.tabBeforeSearch) this.tab.set(this.tabBeforeSearch);
   }
 
   /**
@@ -226,6 +294,11 @@ function pickerLabels(entries: ListEntry[], name: (title: Title) => string | nul
       return [media.id, label];
     }),
   );
+}
+
+/** "Planning": the tab a search result is in (B1.4). */
+function statusLabel(status: ListStatus): string {
+  return STATUS_CHOICES.find((choice) => choice.value === status)?.label ?? '';
 }
 
 function itemName(item: FranchiseItem, name: (title: Title) => string | null): string {

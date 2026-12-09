@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import {
   IonBackButton,
   IonButtons,
@@ -43,6 +44,12 @@ export class SearchPage {
   protected readonly listed = computed(() => new Map((this.list.entries() ?? []).map((e) => [e.media.id, e])));
   protected readonly canEdit = computed(() => !!this.auth.viewer() && this.list.entries() !== null);
   private readonly searchbar = viewChild(IonSearchbar);
+  /** The words of "Search AniList" on the list, when the user's own list had nothing that matched (B1.4). */
+  protected readonly initial = inject(ActivatedRoute).snapshot.queryParamMap.get('q') ?? '';
+
+  constructor() {
+    if (this.initial) this.onSearch(this.initial);
+  }
 
   /** The page is for typing: focus the field so the keyboard opens at once (G4 improvements, point 1). */
   ionViewDidEnter(): void {
