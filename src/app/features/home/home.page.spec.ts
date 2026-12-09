@@ -8,6 +8,7 @@ import { AlertController } from '@ionic/angular';
 import { AuthService } from '../../core/auth/auth.service';
 import { ListService } from '../../core/list/list.service';
 import { ContentMarksService } from '../../core/next/content-marks.service';
+import { rel, testEntry } from '../../core/next/test-entries';
 
 import { HomePage, updatedLabel } from './home.page';
 
@@ -325,6 +326,95 @@ describe('HomePage search in my list (B1.4)', () => {
     type(' -?! ');
     expect(element.querySelector('ion-segment')).toBeTruthy();
     expect(element.querySelector('.found')).toBeNull();
+  });
+});
+
+describe('HomePage time left (B4.2)', () => {
+  // 2026-12-09 18:00 on this device. The page takes the later of its own clock and the list's, so the clock is set
+  // too: otherwise the 12-month window and the month of "done around" would move with the day the tests run.
+  const now = new Date(2026, 11, 9, 18).getTime();
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+  });
+  afterEach(() => vi.useRealTimers());
+  function setUp() {
+    const list = {
+      entries: signal([
+        // A franchise of two in Planning, and one anime alone.
+        testEntry({ id: 1, status: 'PLANNING', episodes: 24, duration: 24, relations: [rel(2, 'SEQUEL', 2021)] }),
+        testEntry({
+          id: 2,
+          status: 'PLANNING',
+          episodes: 12,
+          duration: 24,
+          year: 2021,
+          relations: [rel(1, 'PREQUEL')],
+        }),
+        testEntry({ id: 3, status: 'PLANNING', episodes: 1, duration: 120, format: 'MOVIE' }),
+        testEntry({ id: 4, status: 'CURRENT', episodes: null, progress: 3 }),
+        // Finished in the last 12 months: 365 episodes, so 1 a day.
+        testEntry({ id: 5, status: 'COMPLETED', episodes: 365, completed: [2026, 6, 1] }),
+      ]),
+      fetchedAt: signal(now),
+      checkedAt: signal(now),
+      refreshing: signal(false),
+      statusEdits: signal(new Map()),
+      progressEdits: signal(new Map()),
+      shownProgress: () => 0,
+      unsavedMediaIds: signal(new Set()),
+      message: signal<string | null>(null),
+      now: signal(now),
+      ownerName: signal(null),
+      refresh: async () => undefined,
+    };
+    const auth = { status: signal('signedIn'), viewer: signal({ id: 7, name: 'me' }), message: signal(null) };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.overrideProvider(ListService, { useValue: list });
+    TestBed.overrideProvider(AuthService, { useValue: auth });
+    TestBed.overrideProvider(ContentMarksService, { useValue: { marks } });
+    const fixture = TestBed.createComponent(HomePage);
+    fixture.detectChanges();
+    const page = fixture.componentInstance as unknown as {
+      chooseTab(status: string): void;
+      onSearch(value: string): void;
+    };
+    const element = fixture.nativeElement as HTMLElement;
+    const text = (selector: string) =>
+      [...element.querySelectorAll(selector)].map((node) => node.textContent?.trim().replace(/\s+/g, ' '));
+    const show = (action: () => void) => {
+      action();
+      fixture.detectChanges();
+    };
+    return { page, text, show };
+  }
+
+  it('says how much is left in the tab, and when it could be done at the user’s pace', () => {
+    const { page, text, show } = setUp();
+    show(() => page.chooseTab('PLANNING'));
+    expect(text('.backlog p')).toEqual([
+      '37 episodes left · about 16 h',
+      'At your pace, about 1 a day: done around Jan 2027',
+    ]);
+  });
+
+  it('says how much is left of each franchise with two or more cards in the tab', () => {
+    const { page, text, show } = setUp();
+    show(() => page.chooseTab('PLANNING'));
+    expect(text('.franchise h3')).toEqual(['Anime 1']);
+    expect(text('.left')).toEqual(['36 episodes left · about 14 h']);
+  });
+
+  it('says "+" while an episode count is not known, and nothing on Completed or while searching', () => {
+    const { page, text, show } = setUp();
+    expect(text('.backlog p')).toEqual(['Length not known yet']); // Watching.
+    show(() => page.chooseTab('COMPLETED'));
+    expect(text('.backlog')).toEqual([]);
+    expect(text('.left')).toEqual([]);
+    show(() => page.chooseTab('PLANNING'));
+    show(() => page.onSearch('anime'));
+    expect(text('.backlog')).toEqual([]);
   });
 });
 

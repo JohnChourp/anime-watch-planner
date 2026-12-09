@@ -73,9 +73,32 @@
     text-align: center;
   }
 
+  // How much is left in the tab (B4.2), between the tabs and the cards.
+  .backlog {
+    margin: var(--app-space-3) 0 0;
+    animation: app-fade-up var(--app-motion-medium) var(--app-ease) both;
+
+    p {
+      color: var(--ion-text-color);
+      font-size: var(--app-font-body);
+    }
+
+    .pace {
+      margin-top: var(--app-space-1);
+      color: var(--ion-color-medium);
+      font-size: var(--app-font-caption);
+    }
+  }
+
   .franchise h3 {
     margin: var(--app-space-3) 0 0;
     font-size: var(--app-font-body);
+  }
+
+  .left {
+    margin: 0 0 var(--app-space-1);
+    color: var(--ion-color-medium);
+    font-size: var(--app-font-caption);
   }
 
   .group {
