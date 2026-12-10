@@ -116,3 +116,43 @@ test('a Completed that fails keeps its message and asks for no score', async ({ 
   await expect(page.locator('.card-note.problem')).toContainText('Could not save the episode count');
   await expect(page.locator('ion-modal.score-sheet')).toHaveCount(0);
 });
+
+test('a score that is not saved says so on its card, and after the question', async ({ page }) => {
+  const entries = Array.from({ length: 20 }, (_, i) => ({
+    id: i + 1,
+    status: i ? 'COMPLETED' : 'CURRENT',
+    progress: i ? 12 : 11,
+    score: 0,
+    repeat: 0,
+    updatedAt: 100,
+    media: { id: i + 101, title: { romaji: `Title ${i}`, english: null }, coverImage: null, episodes: 12 },
+  }));
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    const { query, variables } = route.request().postDataJSON();
+    if (query.includes('Viewer')) return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
+    if (query.includes('MediaListCollection')) {
+      return route.fulfill({ json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries }] } } } });
+    }
+    const { id, scoreRaw, ...fields } = variables;
+    if (scoreRaw !== undefined) return route.fulfill({ status: 503, json: {} });
+    const entry = entries.find((item) => item.id === id)!;
+    Object.assign(entry, fields);
+    return route.fulfill({ json: { data: { SaveMediaListEntry: entry } } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Watched one more episode of Title 0' }).click();
+  await page.locator('ion-alert').getByRole('button', { name: 'Completed' }).click();
+  await page.locator('ion-modal.score-sheet').getByRole('button', { name: 'Score 8', exact: true }).click();
+  const alert = page.locator('ion-alert').filter({ hasText: 'Could not save the score' });
+  await expect(alert).toContainText('Title 0');
+  await alert.getByRole('button', { name: 'OK' }).click();
+  await expect(alert).toHaveCount(0);
+
+  await page.locator('ion-segment-button').filter({ hasText: 'Completed' }).click();
+  const card = page.locator('app-anime-card').filter({ hasText: 'Title 1' }).first();
+  await card.locator('.card-main').click();
+  await card.getByRole('button', { name: 'Score 9', exact: true }).click();
+  const note = card.locator('.card-note.problem');
+  await expect(note).toContainText('Could not save the score');
+  await expect(note).toBeInViewport();
+});

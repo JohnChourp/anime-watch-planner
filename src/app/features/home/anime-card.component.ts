@@ -117,6 +117,12 @@ export class AnimeCardComponent {
     });
     await sheet.present();
     const { data, role } = await sheet.onDidDismiss<number>();
-    if (role === 'score' && data) void this.list.changeScore(id, data);
+    if (role !== 'score' || !data) return;
+    await this.list.changeScore(id, data);
+    // The card has left for the Completed tab, so its own message is out of sight.
+    const { problem, message } = this.list.scoreEdits().get(id) ?? {};
+    if (!problem) return;
+    const alert = await this.alerts.create({ header: this.title(), message, buttons: ['OK'] });
+    await alert.present();
   }
 }

@@ -82,8 +82,9 @@ export class HomePage {
         });
       }
     }
+    // A score problem shows on its card (B1.1), unless the title has left the list.
     for (const [id, edit] of this.list.scoreEdits()) {
-      if (edit.problem) {
+      if (edit.problem && !this.list.entries()?.some((entry) => entry.id === id)) {
         problems.push({
           id: `score-${id}`,
           title: this.titleLabels().get(edit.mediaId) ?? `Anime #${edit.mediaId}`,

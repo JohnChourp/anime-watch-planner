@@ -53,6 +53,7 @@ describe('AnimeCardComponent score (B1.1)', () => {
       }),
     };
     const alert = { present: async () => undefined, onDidDismiss: async () => ({ role: answer }) };
+    const alerts = { create: vi.fn(async (_options: object) => alert) };
     const modal = {
       present: vi.fn(async () => {
         order.push('question');
@@ -67,7 +68,7 @@ describe('AnimeCardComponent score (B1.1)', () => {
       providers: [
         { provide: ListService, useValue: list },
         { provide: AuthService, useValue: { viewer: signal({ id: 7, name: 'me' }) } },
-        { provide: AlertController, useValue: { create: async () => alert } },
+        { provide: AlertController, useValue: alerts },
         { provide: ModalController, useValue: modals },
       ],
     });
@@ -78,7 +79,7 @@ describe('AnimeCardComponent score (B1.1)', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     const detect = () => fixture.detectChanges();
-    return { card: fixture.componentInstance, element, list, modals, order, detect };
+    return { card: fixture.componentInstance, element, list, modals, alerts, order, detect };
   }
 
   it('asks once Completed is saved, then sends the score', async () => {
@@ -114,7 +115,7 @@ describe('AnimeCardComponent score (B1.1)', () => {
     expect(list.changeStatus).not.toHaveBeenCalled();
   });
 
-  it('a finished status message gives way to a score on its way or not saved', () => {
+  it('a score on its way comes before a finished status message, and a failure shows on the card', () => {
     const { element, list, detect } = setUp({ open: true });
     const feedback = () => element.querySelector('.feedback')!.textContent!.trim();
     list.statusEdits.set(new Map([[1, { mediaId: 101, pending: null, message: 'Saved to AniList.' }]]));
@@ -125,7 +126,32 @@ describe('AnimeCardComponent score (B1.1)', () => {
     expect(feedback()).toBe('Saving the score');
     list.scoreEdits.set(new Map([[1, { mediaId: 101, pending: null, problem: true, message: 'Not saved' }]]));
     detect();
-    expect(feedback()).toBe('');
+    expect(element.querySelector('.card-note.problem')!.textContent).toBe('Not saved');
+    expect(feedback()).toBe('Saved to AniList.');
+  });
+
+  it('a failure shows on the closed card too', () => {
+    const { element, list, detect } = setUp();
+    list.scoreEdits.set(new Map([[1, { mediaId: 101, pending: null, problem: true, message: 'Not saved' }]]));
+    detect();
+    expect(element.querySelector('.card-note.problem')!.textContent).toBe('Not saved');
+  });
+
+  it('says so when the score from the question is not saved, as its card is in another tab', async () => {
+    const { card, list, alerts } = setUp();
+    list.changeScore.mockImplementation(async () => {
+      list.scoreEdits.set(new Map([[1, { mediaId: 101, pending: null, problem: true, message: 'Not saved' }]]));
+      return false;
+    });
+    await card['plusOne']();
+    expect(alerts.create).toHaveBeenCalledTimes(2);
+    expect(alerts.create).toHaveBeenLastCalledWith(expect.objectContaining({ header: 'Bravo', message: 'Not saved' }));
+  });
+
+  it('says nothing more when the score from the question is saved', async () => {
+    const { card, alerts } = setUp();
+    await card['plusOne']();
+    expect(alerts.create).toHaveBeenCalledTimes(1);
   });
 
   it('never asks for a title that has a score (decision 1Α)', async () => {
