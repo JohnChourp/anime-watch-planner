@@ -268,7 +268,7 @@ export class ListService {
         });
         if (!sameSession()) return;
         if (confirmed.media.id !== existing.media.id) throw new Error('AniList returned a different title.');
-        this.reconcileStatusEdits([confirmed]);
+        this.reconcileReply(existing, confirmed, 'status');
         // Only this entry was checked. Advancing the list watermark could skip other titles changed on AniList.
         await this.save(
           {
@@ -400,7 +400,7 @@ export class ListService {
         if (confirmed.media.id !== existing.media.id) throw new Error('AniList returned a different title.');
         this.unconfirmedProgress.delete(mediaId);
         // The reply is the whole entry as AniList has it now, status included.
-        this.reconcileStatusEdits([confirmed]);
+        this.reconcileReply(existing, confirmed, 'progress');
         // Only this entry was checked, so the watermark stays where it was.
         await this.save({ ...cache, entries: cache.entries.map((item) => (item.id === id ? confirmed : item)) }, [
           mediaId,
@@ -515,7 +515,7 @@ export class ListService {
         if (confirmed.media.id !== existing.media.id) throw new Error('AniList returned a different title.');
         this.unconfirmedScores.delete(mediaId);
         // The reply is the whole entry as AniList has it now, status and episodes included.
-        this.reconcileStatusEdits([confirmed]);
+        this.reconcileReply(existing, confirmed, 'score');
         // Only this entry was checked, so the watermark stays where it was.
         await this.save({ ...cache, entries: cache.entries.map((item) => (item.id === id ? confirmed : item)) }, [
           mediaId,
@@ -880,6 +880,25 @@ export class ListService {
   private savedName(userId: number): string | undefined {
     const cache = this.cache();
     return cache?.userId === userId ? cache.userName : undefined;
+  }
+
+  /**
+   * The reply to one write carries the whole entry. It must not hide that the score (B1.1), or the status or episodes
+   * sent before a score, did not arrive: such a problem stays while its value is unchanged.
+   */
+  private reconcileReply(before: ListEntry, after: ListEntry, sent: 'status' | 'progress' | 'score'): void {
+    const id = before.id;
+    const status = this.statusEdits().get(id);
+    const progress = this.progressEdits().get(id);
+    const score = this.scoreEdits().get(id);
+    this.reconcileStatusEdits([after]);
+    if (sent !== 'score') {
+      if (score?.problem && after.score === before.score) this.setScoreEdit(id, score);
+      return;
+    }
+    const sameStatus = after.status === before.status;
+    if (status?.problem && sameStatus) this.setStatusEdit(id, status);
+    if (progress?.problem && sameStatus && after.progress === before.progress) this.setProgressEdit(id, progress);
   }
 
   /** A read confirms the server state. Keep newer taps and feedback for any titles the read did not cover. */

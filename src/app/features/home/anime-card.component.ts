@@ -95,18 +95,19 @@ export class AnimeCardComponent {
     const { role } = await alert.onDidDismiss();
     const kept = this.entry().status;
     const status = role === 'confirm' ? 'COMPLETED' : kept;
-    const saving = this.list.changeProgress(entry.id, progress, status);
-    // "Completed" is already on its way, so nothing is lost if the score question is skipped or the app closes.
-    if (role === 'confirm') await this.askScore(entry.id);
-    const saved = await saving;
+    const saved = await this.list.changeProgress(entry.id, progress, status);
     const latest = this.list.entries()?.find((item) => item.id === entry.id);
     if (saved && latest && latest.status !== status) await this.list.changeStatus(latest.id, status);
+    if (saved && role === 'confirm') await this.askScore(entry.id);
   }
 
-  /** The score question after "Completed" (B1.1), only for a title with no score yet. Skip or a swipe sends nothing. */
+  /**
+   * The score question (B1.1), once AniList holds "Completed" and only for a title with no score yet. Asked earlier, it
+   * would cover a "Completed" that failed. Skip or a swipe sends nothing.
+   */
   private async askScore(id: number): Promise<void> {
     const entry = this.list.entries()?.find((item) => item.id === id);
-    if (!entry || this.list.shownScore(entry) !== 0) return;
+    if (entry?.status !== 'COMPLETED' || this.list.shownScore(entry) !== 0) return;
     const sheet = await this.modals.create({
       component: ScoreSheetComponent,
       componentProps: { title: this.title() },

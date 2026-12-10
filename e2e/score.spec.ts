@@ -43,8 +43,8 @@ test('asks for a score after Completed, then changes and removes it on the card'
   const sheet = page.locator('ion-modal.score-sheet');
   await expect(sheet.getByRole('heading', { name: 'Your score?' })).toBeVisible();
   await expect(sheet.getByText('Bravo')).toBeVisible();
-  // Completed does not wait for the score.
-  await expect.poll(() => writes).toEqual([{ progress: 12, status: 'COMPLETED' }]);
+  // Completed is saved before the question.
+  expect(writes).toEqual([{ progress: 12, status: 'COMPLETED' }]);
   await sheet.getByRole('button', { name: 'Score 8', exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect.poll(() => writes.slice(1)).toEqual([{ scoreRaw: 80 }]);
@@ -90,4 +90,29 @@ test('Skip keeps Completed and sends no score', async ({ page }) => {
   // Longer than the app waits before it sends a score.
   await page.waitForTimeout(600);
   expect(writes).toBe(1);
+});
+
+test('a Completed that fails keeps its message and asks for no score', async ({ page }) => {
+  const entry = {
+    id: 11,
+    status: 'CURRENT',
+    progress: 11,
+    score: 0,
+    repeat: 0,
+    updatedAt: 100,
+    media: { id: 111, title: { romaji: 'Bravo', english: null }, coverImage: null, episodes: 12 },
+  };
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    const { query } = route.request().postDataJSON();
+    if (query.includes('Viewer')) return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
+    if (query.includes('SaveMediaListEntry')) return route.fulfill({ status: 503, json: {} });
+    return route.fulfill({
+      json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries: [entry] }] } } },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Watched one more episode of Bravo' }).click();
+  await page.locator('ion-alert').getByRole('button', { name: 'Completed' }).click();
+  await expect(page.locator('.card-note.problem')).toContainText('Could not save the episode count');
+  await expect(page.locator('ion-modal.score-sheet')).toHaveCount(0);
 });

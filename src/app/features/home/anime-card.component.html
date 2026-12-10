@@ -82,7 +82,7 @@
     <p class="feedback" role="status">
       @if (!auth.viewer()) {
         Reconnect, then pull down to refresh before changing this title.
-      } @else if (edit && !edit.problem) {
+      } @else if (edit && !edit.problem && (edit.pending || !scoreEdit)) {
         {{ edit.message }}
       } @else if (scoreEdit && !scoreEdit.problem) {
         {{ scoreEdit.message }}

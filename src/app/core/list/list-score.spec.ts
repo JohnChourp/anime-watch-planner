@@ -138,6 +138,38 @@ describe('ListService changing the score (B1.1)', () => {
     expect(list.scoreEdits().size).toBe(0);
   });
 
+  it('a saved score does not hide that Completed or a status failed', async () => {
+    list.useFetch(async () => Response.json({}, { status: 503 }));
+    expect(await list.changeProgress(1, 2, 'COMPLETED')).toBe(false);
+    await list.changeStatus(1, 'PAUSED');
+    list.useFetch(confirm as typeof fetch);
+    expect(await list.changeScore(1, 8)).toBe(true);
+    expect(list.progressEdits().get(1)?.problem).toBe(true);
+    expect(list.statusEdits().get(1)?.problem).toBe(true);
+    expect(list.scoreEdits().size).toBe(0);
+  });
+
+  it('a saved score clears the problem of an edit that did arrive', async () => {
+    list.useFetch(async () => {
+      throw new Error('Lost reply');
+    });
+    await list.changeProgress(1, 2);
+    list.useFetch(async () => Response.json({ data: { SaveMediaListEntry: { ...entry(1, 8), progress: 2 } } }));
+    expect(await list.changeScore(1, 8)).toBe(true);
+    expect(list.progressEdits().size).toBe(0);
+  });
+
+  it('saved episodes or a saved status do not hide that the score failed', async () => {
+    list.useFetch(async () => Response.json({}, { status: 503 }));
+    await list.changeScore(1, 8);
+    list.useFetch(async () => Response.json({ data: { SaveMediaListEntry: { ...entry(1), progress: 2 } } }));
+    expect(await list.changeProgress(1, 2)).toBe(true);
+    expect(list.scoreEdits().get(1)?.problem).toBe(true);
+    list.useFetch(async () => Response.json({ data: { SaveMediaListEntry: { ...entry(1), status: 'PAUSED' } } }));
+    await list.changeStatus(1, 'PAUSED');
+    expect(list.scoreEdits().get(1)?.problem).toBe(true);
+  });
+
   it('after a lost reply keeps the marker, and allows going back to the score shown', async () => {
     list.useFetch(async () => {
       throw new Error('Lost reply');

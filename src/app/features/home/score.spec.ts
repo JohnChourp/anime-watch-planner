@@ -24,10 +24,14 @@ describe('AnimeCardComponent score (B1.1)', () => {
     answer = 'confirm',
     sheet = { data: 8 as number | null, role: 'score' },
     open = false,
+    saved = true,
+    saves = 'COMPLETED' as ListStatus,
+    duringSheet = (): void => undefined,
   } = {}) {
     const order: string[] = [];
+    const entries = signal([entry(score)]);
     const list = {
-      entries: signal([entry(score)]),
+      entries,
       fetchedAt: signal(null),
       progressEdits: signal(new Map()),
       statusEdits: signal(new Map()),
@@ -36,10 +40,13 @@ describe('AnimeCardComponent score (B1.1)', () => {
       shownScore: (e: ListEntry) => e.score,
       canSelectStatus: () => true,
       changeProgress: vi.fn(async () => {
+        // A real wait, so a question that does not wait for the reply shows up first.
+        await new Promise((resolve) => setTimeout(resolve));
+        if (saved) entries.set([entry(score, saves)]);
         order.push('completed');
-        return true;
+        return saved;
       }),
-      changeStatus: vi.fn(async () => undefined),
+      changeStatus: vi.fn(async (_id: number, status: ListStatus) => entries.set([entry(score, status)])),
       changeScore: vi.fn(async () => {
         order.push('score');
         return true;
@@ -50,7 +57,10 @@ describe('AnimeCardComponent score (B1.1)', () => {
       present: vi.fn(async () => {
         order.push('question');
       }),
-      onDidDismiss: async () => sheet,
+      onDidDismiss: async () => {
+        duringSheet();
+        return sheet;
+      },
     };
     const modals = { create: vi.fn(async () => modal) };
     TestBed.configureTestingModule({
@@ -67,10 +77,11 @@ describe('AnimeCardComponent score (B1.1)', () => {
     fixture.componentRef.setInput('open', open);
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    return { card: fixture.componentInstance, element, list, modals, order };
+    const detect = () => fixture.detectChanges();
+    return { card: fixture.componentInstance, element, list, modals, order, detect };
   }
 
-  it('sends Completed first, then asks, then sends the score', async () => {
+  it('asks once Completed is saved, then sends the score', async () => {
     const { card, list, modals, order } = setUp();
     await card['plusOne']();
     expect(order).toEqual(['completed', 'question', 'score']);
@@ -78,6 +89,43 @@ describe('AnimeCardComponent score (B1.1)', () => {
       expect.objectContaining({ component: ScoreSheetComponent, componentProps: { title: 'Bravo' } }),
     );
     expect(list.changeScore).toHaveBeenCalledExactlyOnceWith(1, 8);
+  });
+
+  it('does not ask when Completed was not saved', async () => {
+    const { card, list, modals } = setUp({ saved: false });
+    await card['plusOne']();
+    expect(modals.create).not.toHaveBeenCalled();
+    expect(list.changeScore).not.toHaveBeenCalled();
+  });
+
+  it('puts Completed back before it asks, when AniList kept another status', async () => {
+    const { card, list, modals } = setUp({ saves: 'CURRENT' });
+    await card['plusOne']();
+    expect(list.changeStatus).toHaveBeenCalledExactlyOnceWith(1, 'COMPLETED');
+    expect(modals.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a status changed elsewhere while the question is open', async () => {
+    let elsewhere = (): void => undefined;
+    const { card, list } = setUp({ sheet: { data: null, role: 'cancel' }, duringSheet: () => elsewhere() });
+    elsewhere = () => list.entries.set([entry(0, 'REPEATING')]);
+    await card['plusOne']();
+    expect(list.entries()[0].status).toBe('REPEATING');
+    expect(list.changeStatus).not.toHaveBeenCalled();
+  });
+
+  it('a finished status message gives way to a score on its way or not saved', () => {
+    const { element, list, detect } = setUp({ open: true });
+    const feedback = () => element.querySelector('.feedback')!.textContent!.trim();
+    list.statusEdits.set(new Map([[1, { mediaId: 101, pending: null, message: 'Saved to AniList.' }]]));
+    detect();
+    expect(feedback()).toBe('Saved to AniList.');
+    list.scoreEdits.set(new Map([[1, { mediaId: 101, pending: 8, message: 'Saving the score' }]]));
+    detect();
+    expect(feedback()).toBe('Saving the score');
+    list.scoreEdits.set(new Map([[1, { mediaId: 101, pending: null, problem: true, message: 'Not saved' }]]));
+    detect();
+    expect(feedback()).toBe('');
   });
 
   it('never asks for a title that has a score (decision 1Α)', async () => {
