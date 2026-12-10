@@ -1,0 +1,51 @@
+:host {
+  display: block;
+}
+
+fieldset {
+  margin: var(--app-space-2) 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.scores {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--app-space-2);
+  margin: var(--app-space-2) 0;
+}
+
+// The same buttons as the statuses of the card.
+button {
+  min-height: var(--app-touch-min);
+  padding: var(--app-space-2) 0;
+  border: 1px solid var(--ion-color-medium);
+  border-radius: var(--app-radius-s);
+  background: var(--ion-background-color, white);
+  color: var(--ion-text-color, black);
+  font: inherit;
+  transition: transform var(--app-motion-short) var(--app-ease);
+
+  &:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  &:disabled:not([aria-pressed='true']) {
+    opacity: 0.4;
+  }
+}
+
+[aria-pressed='true'] {
+  background: var(--ion-text-color, black);
+  color: var(--ion-background-color, white);
+  font-weight: 600;
+}
+
+.clear {
+  width: 100%;
+}

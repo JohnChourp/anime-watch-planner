@@ -58,3 +58,9 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The score question (B1.1): a bottom sheet as tall as its content. */
+ion-modal.score-sheet {
+  --height: auto;
+  --border-radius: var(--app-radius-l) var(--app-radius-l) 0 0;
+}

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
-import { AlertController, IonSpinner } from '@ionic/angular';
+import { AlertController, IonSpinner, ModalController } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth/auth.service';
 import { nextEpisode, nextEpisodeLabel } from '../../core/list/airing';
@@ -7,8 +7,12 @@ import type { ListEntry } from '../../core/list/anilist-list';
 import { ListService } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
 
+import { ScorePickerComponent } from './score-picker.component';
+import { ScoreSheetComponent } from './score-sheet.component';
+
 /**
- * One anime of the list (task 4.2): cover, title, episodes and +1. Open, it also shows -1 and the six statuses.
+ * One anime of the list (task 4.2): cover, title, episodes and +1. Open, it also shows -1, the six statuses
+ * and the score (B1.1).
  * Its own component so the list screen and later pages share one card and one style budget.
  */
 @Component({
@@ -17,7 +21,7 @@ import { STATUS_CHOICES } from '../../core/list/status-choices';
   styleUrls: ['anime-card.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'card' },
-  imports: [IonSpinner],
+  imports: [IonSpinner, ScorePickerComponent],
 })
 export class AnimeCardComponent {
   readonly entry = input.required<ListEntry>();
@@ -32,6 +36,7 @@ export class AnimeCardComponent {
   protected readonly list = inject(ListService);
   protected readonly auth = inject(AuthService);
   private readonly alerts = inject(AlertController);
+  private readonly modals = inject(ModalController);
   /** True while the last-episode question is open or its write is on its way (task 4.5). */
   private asking = false;
   protected readonly statuses = STATUS_CHOICES;
@@ -90,8 +95,27 @@ export class AnimeCardComponent {
     const { role } = await alert.onDidDismiss();
     const kept = this.entry().status;
     const status = role === 'confirm' ? 'COMPLETED' : kept;
-    const saved = await this.list.changeProgress(entry.id, progress, status);
+    const saving = this.list.changeProgress(entry.id, progress, status);
+    // "Completed" is already on its way, so nothing is lost if the score question is skipped or the app closes.
+    if (role === 'confirm') await this.askScore(entry.id);
+    const saved = await saving;
     const latest = this.list.entries()?.find((item) => item.id === entry.id);
     if (saved && latest && latest.status !== status) await this.list.changeStatus(latest.id, status);
+  }
+
+  /** The score question after "Completed" (B1.1), only for a title with no score yet. Skip or a swipe sends nothing. */
+  private async askScore(id: number): Promise<void> {
+    const entry = this.list.entries()?.find((item) => item.id === id);
+    if (!entry || this.list.shownScore(entry) !== 0) return;
+    const sheet = await this.modals.create({
+      component: ScoreSheetComponent,
+      componentProps: { title: this.title() },
+      cssClass: 'score-sheet',
+      breakpoints: [0, 1],
+      initialBreakpoint: 1,
+    });
+    await sheet.present();
+    const { data, role } = await sheet.onDidDismiss<number>();
+    if (role === 'score' && data) void this.list.changeScore(id, data);
   }
 }

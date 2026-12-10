@@ -82,6 +82,15 @@ export class HomePage {
         });
       }
     }
+    for (const [id, edit] of this.list.scoreEdits()) {
+      if (edit.problem) {
+        problems.push({
+          id: `score-${id}`,
+          title: this.titleLabels().get(edit.mediaId) ?? `Anime #${edit.mediaId}`,
+          message: edit.message,
+        });
+      }
+    }
     return problems;
   });
   protected readonly statuses = STATUS_CHOICES;

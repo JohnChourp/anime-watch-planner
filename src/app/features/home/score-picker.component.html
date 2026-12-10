@@ -1,0 +1,19 @@
+<fieldset>
+  <legend>{{ legend() }}</legend>
+  <div class="scores">
+    @for (choice of scores; track choice) {
+      <button
+        type="button"
+        [attr.aria-label]="'Score ' + choice"
+        [attr.aria-pressed]="score() === choice"
+        [disabled]="disabled()"
+        (click)="picked.emit(choice)"
+      >
+        {{ choice }}
+      </button>
+    }
+  </div>
+  @if (score()) {
+    <button type="button" class="clear" [disabled]="disabled()" (click)="picked.emit(0)">Remove score</button>
+  }
+</fieldset>

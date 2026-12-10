@@ -42,6 +42,7 @@
 }
 @if (open()) {
   @let edit = list.statusEdits().get(entry().id);
+  @let scoreEdit = list.scoreEdits().get(entry().id);
   <div class="details">
     <div class="episodes">
       <button
@@ -73,11 +74,18 @@
         }
       </div>
     </fieldset>
+    <app-score-picker
+      [score]="list.shownScore(entry())"
+      [disabled]="!auth.viewer()"
+      (picked)="list.changeScore(entry().id, $event)"
+    />
     <p class="feedback" role="status">
       @if (!auth.viewer()) {
         Reconnect, then pull down to refresh before changing this title.
-      } @else if (!edit?.problem) {
-        {{ edit?.message }}
+      } @else if (edit && !edit.problem) {
+        {{ edit.message }}
+      } @else if (scoreEdit && !scoreEdit.problem) {
+        {{ scoreEdit.message }}
       }
     </p>
   </div>

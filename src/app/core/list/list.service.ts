@@ -10,6 +10,7 @@ import {
   fetchList,
   RateLimitedError,
   saveProgress,
+  saveScore,
   saveStatus,
   type ListEntry,
   type ListStatus,
@@ -46,6 +47,9 @@ interface ProgressEdit {
   problem?: boolean;
 }
 
+/** The score of one entry on its way to AniList (B1.1). Only problems stay after it is sent. */
+type ScoreEdit = ProgressEdit;
+
 /**
  * The user's AniList list, kept on the device. It loads the saved copy at once and fetches the whole list again
  * when there is none, when it is 30 days old, or when the user pulls to refresh. Otherwise, on start or resume and
@@ -66,6 +70,8 @@ export class ListService {
   private readonly confirmedPendingEdits = new WeakSet<StatusEdit>();
   /** Media ids whose episode count was sent and whose reply may still be missing. */
   private readonly unconfirmedProgress = new Set<number>();
+  /** Media ids whose score was sent and whose reply may still be missing. */
+  private readonly unconfirmedScores = new Set<number>();
   /** Bumped on sign-out, so a refresh that finishes afterwards does not save the old user's list. */
   private generation = 0;
 
@@ -87,6 +93,7 @@ export class ListService {
   readonly statusEdits = signal<ReadonlyMap<number, StatusEdit>>(new Map());
   readonly addEdits = signal<ReadonlyMap<number, AddEdit>>(new Map());
   readonly progressEdits = signal<ReadonlyMap<number, ProgressEdit>>(new Map());
+  readonly scoreEdits = signal<ReadonlyMap<number, ScoreEdit>>(new Map());
   /** Confirmed edits missing from the device copy. Any successful whole-list write repairs them. */
   readonly unsavedMediaIds = signal<ReadonlySet<number>>(new Set());
   /** A short, plain message when the list could not be fetched. */
@@ -424,6 +431,121 @@ export class ListService {
     return saved;
   }
 
+  /** The score to show: the newest choice while it is on its way, else what AniList confirmed. 0 is no score. */
+  shownScore(entry: ListEntry): number {
+    return this.scoreEdits().get(entry.id)?.pending ?? entry.score;
+  }
+
+  /**
+   * Sets the score of one title (B1.1): a whole number 1–10, or 0 to take it away. Quick taps coalesce into one write
+   * of the last choice, through the same serial queue and gate as the other edits. Resolves true once AniList holds
+   * this score, false when it was not saved or a newer choice took over.
+   */
+  async changeScore(id: number, score: number): Promise<boolean> {
+    const userId = this.auth.viewer()?.id;
+    const token = this.auth.accessToken();
+    const entry = this.cache()?.entries.find((item) => item.id === id);
+    if (!entry || !userId || !token || this.cache()?.userId !== userId || this.auth.status() !== 'signedIn') {
+      return false;
+    }
+    if (!Number.isInteger(score) || score < 0 || score > 10) return false;
+    const mediaId = entry.media.id;
+    if (entry.score === score && !this.unconfirmedScores.has(mediaId) && !this.queuedReads) {
+      this.setScoreEdit(id, null);
+      return true;
+    }
+    let saved = false;
+    const generation = this.generation;
+    const sameSession = () =>
+      this.generation === generation &&
+      this.auth.status() === 'signedIn' &&
+      this.auth.viewer()?.id === userId &&
+      this.auth.accessToken() === token;
+    let edit: ScoreEdit = { mediaId, pending: score, message: 'Saving to AniList…' };
+    const current = () => this.scoreEdits().get(id) === edit;
+    this.setScoreEdit(id, edit);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await this.run(async () => {
+      if (!current()) return;
+      if (!sameSession()) {
+        this.setScoreEdit(id, null);
+        return;
+      }
+      const cache = this.cache();
+      const existing = cache?.entries.find((item) => item.id === id);
+      if (!cache || cache.userId !== userId || existing?.media.id !== mediaId) {
+        this.setScoreEdit(id, {
+          mediaId,
+          pending: null,
+          problem: true,
+          message: 'This title is no longer in your list. Refresh your list.',
+        });
+        return;
+      }
+      if (existing.score === score && !this.unconfirmedScores.has(mediaId)) {
+        this.setScoreEdit(id, null);
+        saved = true;
+        return;
+      }
+      const alreadyUnconfirmed = this.unconfirmedScores.has(mediaId);
+      const wasMarked = this.store.needsRefresh;
+      let storageBlocked = false;
+      const send: typeof fetch = async (url, init) => {
+        if (!current() || !sameSession()) throw new Error('Score change cancelled.');
+        try {
+          await this.store.markBeforeEdit();
+        } catch (error) {
+          storageBlocked = true;
+          throw error;
+        }
+        if (!current() || !sameSession()) throw new Error('Score change cancelled.');
+        this.unconfirmedScores.add(mediaId);
+        return this.fetchFn(url, init);
+      };
+      try {
+        const confirmed = await saveScore(token, id, score, send, {
+          onWait: (seconds) => {
+            if (current() && sameSession()) {
+              edit = { mediaId, pending: score, message: `AniList is busy. Waiting ${seconds} s…` };
+              this.setScoreEdit(id, edit);
+            }
+          },
+        });
+        if (!sameSession()) return;
+        if (confirmed.media.id !== existing.media.id) throw new Error('AniList returned a different title.');
+        this.unconfirmedScores.delete(mediaId);
+        // The reply is the whole entry as AniList has it now, status and episodes included.
+        this.reconcileStatusEdits([confirmed]);
+        // Only this entry was checked, so the watermark stays where it was.
+        await this.save({ ...cache, entries: cache.entries.map((item) => (item.id === id ? confirmed : item)) }, [
+          mediaId,
+        ]);
+        saved = sameSession() && current();
+      } catch (error) {
+        if (!sameSession()) return;
+        if (error instanceof RateLimitedError && !alreadyUnconfirmed) this.unconfirmedScores.delete(mediaId);
+        if (!wasMarked && this.store.needsRefresh && !this.hasUnconfirmed() && !this.unsavedMediaIds().size) {
+          await this.store.clearMarker().catch(() => undefined); // If removal fails, the next launch rechecks.
+        }
+        if (!sameSession()) return;
+        if (error instanceof UnauthorizedError) {
+          await this.auth.expire();
+        } else if (current()) {
+          const message = storageBlocked
+            ? 'No change was sent. Check device storage and try again.'
+            : error instanceof RateLimitedError
+              ? 'AniList is busy. Try again in a minute.'
+              : 'Could not save the score. Try again or refresh your list.';
+          this.setScoreEdit(id, { mediaId, pending: null, problem: true, message });
+        }
+      } finally {
+        // A newer choice owns the edit now; a problem replaced it with its own message.
+        if (current()) this.setScoreEdit(id, null);
+      }
+    });
+    return saved;
+  }
+
   /**
    * Adds an anime found in the search with a status (task 4.1). One write, through the same queue and gate as the
    * other edits; an anime already in the list changes its status instead. Until AniList answers, the anime cannot
@@ -539,9 +661,18 @@ export class ListService {
     });
   }
 
+  private setScoreEdit(id: number, edit: ScoreEdit | null): void {
+    this.scoreEdits.update((edits) => {
+      const next = new Map(edits);
+      if (edit) next.set(id, edit);
+      else next.delete(id);
+      return next;
+    });
+  }
+
   /** A sent write may have reached AniList without its reply: the next start must fetch the whole list. */
   private hasUnconfirmed(): boolean {
-    return this.unconfirmedWrites.size > 0 || this.unconfirmedProgress.size > 0;
+    return this.unconfirmedWrites.size > 0 || this.unconfirmedProgress.size > 0 || this.unconfirmedScores.size > 0;
   }
 
   private setStatusEdit(id: number, edit: StatusEdit | null): void {
@@ -585,9 +716,11 @@ export class ListService {
       if (cache && cache.userId !== viewerId) {
         this.unconfirmedWrites.clear();
         this.unconfirmedProgress.clear();
+        this.unconfirmedScores.clear();
         this.statusEdits.set(new Map());
         this.addEdits.set(new Map());
         this.progressEdits.set(new Map());
+        this.scoreEdits.set(new Map());
         this.unsavedMediaIds.set(new Set());
         this.show(null);
         cache = null;
@@ -619,9 +752,11 @@ export class ListService {
     this.generation++;
     this.unconfirmedWrites.clear();
     this.unconfirmedProgress.clear();
+    this.unconfirmedScores.clear();
     this.statusEdits.set(new Map());
     this.addEdits.set(new Map());
     this.progressEdits.set(new Map());
+    this.scoreEdits.set(new Map());
     this.unsavedMediaIds.set(new Set());
     this.loaded = false;
     this.show(null);
@@ -749,18 +884,24 @@ export class ListService {
 
   /** A read confirms the server state. Keep newer taps and feedback for any titles the read did not cover. */
   private reconcileStatusEdits(entries: readonly ListEntry[], fullList = false): number[] {
-    if (!this.hasUnconfirmed() && !this.statusEdits().size && !this.progressEdits().size) return [];
+    if (!this.hasUnconfirmed() && !this.statusEdits().size && !this.progressEdits().size && !this.scoreEdits().size) {
+      return [];
+    }
     const checked = new Map(entries.map((entry) => [entry.media.id, entry]));
     const changedMediaIds = new Set<number>();
-    // A read shows whether a sent episode count arrived; the device copy must keep what it shows.
-    for (const mediaId of this.unconfirmedProgress) {
-      if (checked.has(mediaId)) changedMediaIds.add(mediaId);
-      if (fullList || checked.has(mediaId)) this.unconfirmedProgress.delete(mediaId);
+    // A read shows whether a sent episode count or score arrived; the device copy must keep what it shows.
+    for (const unconfirmed of [this.unconfirmedProgress, this.unconfirmedScores]) {
+      for (const mediaId of unconfirmed) {
+        if (checked.has(mediaId)) changedMediaIds.add(mediaId);
+        if (fullList || checked.has(mediaId)) unconfirmed.delete(mediaId);
+      }
     }
-    this.progressEdits.update(
-      (edits) =>
-        new Map([...edits].filter(([, edit]) => edit.pending !== null || (!fullList && !checked.has(edit.mediaId)))),
-    );
+    for (const values of [this.progressEdits, this.scoreEdits]) {
+      values.update(
+        (edits) =>
+          new Map([...edits].filter(([, edit]) => edit.pending !== null || (!fullList && !checked.has(edit.mediaId)))),
+      );
+    }
     for (const [mediaId, before] of this.unconfirmedWrites) {
       const after = checked.get(mediaId);
       if (after && after.status !== before) changedMediaIds.add(mediaId);
