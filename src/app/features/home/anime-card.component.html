@@ -40,6 +40,10 @@
     </p>
   }
 }
+@let scoreEdit = list.scoreEdits().get(entry().id);
+@if (!open() && scoreEdit?.problem) {
+  <p class="card-note problem" role="alert">{{ scoreEdit?.message }}</p>
+}
 @if (open()) {
   @let edit = list.statusEdits().get(entry().id);
   <div class="details">
@@ -73,11 +77,21 @@
         }
       </div>
     </fieldset>
+    @if (scoreEdit?.problem) {
+      <p class="card-note problem" role="alert">{{ scoreEdit?.message }}</p>
+    }
+    <app-score-picker
+      [score]="list.shownScore(entry())"
+      [disabled]="!auth.viewer()"
+      (picked)="list.changeScore(entry().id, $event)"
+    />
     <p class="feedback" role="status">
       @if (!auth.viewer()) {
         Reconnect, then pull down to refresh before changing this title.
-      } @else if (!edit?.problem) {
-        {{ edit?.message }}
+      } @else if (edit && !edit.problem && (edit.pending || !scoreEdit?.pending)) {
+        {{ edit.message }}
+      } @else if (scoreEdit && !scoreEdit.problem) {
+        {{ scoreEdit.message }}
       }
     </p>
   </div>

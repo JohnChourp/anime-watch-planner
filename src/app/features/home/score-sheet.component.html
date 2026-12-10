@@ -1,0 +1,6 @@
+<div class="sheet">
+  <h2>Your score?</h2>
+  <p>{{ title }}</p>
+  <app-score-picker (picked)="pick($event)" />
+  <button type="button" (click)="skip()">Skip</button>
+</div>

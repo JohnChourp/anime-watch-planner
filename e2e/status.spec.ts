@@ -222,7 +222,8 @@ test('explains how to enable editing after an offline start and enables it on pu
   await openCard(page, 'First title');
   const hint = page.getByText(/Reconnect.*pull down to refresh/i);
   await expect(hint).toBeVisible();
-  await expect(page.locator('fieldset button:disabled')).toHaveCount(6);
+  // The six statuses and the ten scores.
+  await expect(page.locator('fieldset button:disabled')).toHaveCount(16);
   await expect(page.getByRole('button', { name: 'Watching', exact: true })).toHaveAttribute('aria-pressed', 'true');
   online = true;
   const readsBeforeRefresh = viewerReads;
@@ -576,6 +577,7 @@ test('shows the list by status and adds an episode with one tap, asking before t
       { id: 11, progress: 11 },
       { id: 11, progress: 12, status: 'COMPLETED' },
     ]);
+  await page.locator('ion-modal.score-sheet').getByRole('button', { name: 'Skip' }).click();
   await expect(page.locator('ion-segment-button').first()).toHaveText('Watching 1');
   await expect(plus('Bravo')).toHaveCount(0);
 

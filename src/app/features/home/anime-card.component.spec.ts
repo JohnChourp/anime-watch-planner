@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { AlertController } from '@ionic/angular';
+import { AlertController, ModalController } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth/auth.service';
 import type { ListEntry, ListStatus } from '../../core/list/anilist-list';
@@ -18,6 +18,7 @@ describe('AnimeCardComponent +1 on the last episode', () => {
       id: 1,
       status,
       progress,
+      score: 8, // Already scored: the score question is tested in score.spec.ts.
       media: { id: 101, episodes: 12, title: { romaji: 'Bravo', english: null } },
     }) as ListEntry;
 
@@ -34,6 +35,8 @@ describe('AnimeCardComponent +1 on the last episode', () => {
       progressEdits: signal(new Map()),
       statusEdits: signal(new Map()),
       shownProgress: (e: ListEntry) => e.progress,
+      scoreEdits: signal(new Map()),
+      shownScore: (e: ListEntry) => e.score,
       canSelectStatus: () => true,
       changeProgress: vi.fn(async (_id: number, progress: number, sent?: ListStatus) => {
         order.push('write');
@@ -54,6 +57,7 @@ describe('AnimeCardComponent +1 on the last episode', () => {
         { provide: ListService, useValue: list },
         { provide: AuthService, useValue: { viewer: signal({ id: 7, name: 'me' }) } },
         { provide: AlertController, useValue: alerts },
+        { provide: ModalController, useValue: {} },
       ],
     });
     const fixture = TestBed.createComponent(AnimeCardComponent);
@@ -140,12 +144,15 @@ describe('AnimeCardComponent next episode', () => {
           useValue: {
             fetchedAt: signal(NOW - 20 * 24 * HOUR),
             progressEdits: signal(new Map()),
+            scoreEdits: signal(new Map()),
             statusEdits: signal(new Map()),
             shownProgress: (e: ListEntry) => e.progress,
+            shownScore: (e: ListEntry) => e.score,
           },
         },
         { provide: AuthService, useValue: { viewer: signal({ id: 7, name: 'me' }) } },
         { provide: AlertController, useValue: {} },
+        { provide: ModalController, useValue: {} },
       ],
     });
     const fixture = TestBed.createComponent(AnimeCardComponent);

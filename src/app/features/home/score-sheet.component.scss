@@ -1,0 +1,29 @@
+.sheet {
+  width: min(100%, 36rem);
+  margin: 0 auto;
+  padding: var(--app-space-5) var(--app-space-4) calc(var(--app-space-4) + var(--ion-safe-area-bottom, 0px));
+}
+
+h2,
+p {
+  margin: 0 0 var(--app-space-2);
+  text-align: center;
+}
+
+h2 {
+  font-size: var(--app-font-title);
+}
+
+p {
+  overflow-wrap: anywhere;
+}
+
+button {
+  width: 100%;
+  min-height: var(--app-touch-min);
+  border: 0;
+  background: none;
+  color: var(--ion-color-primary);
+  font: inherit;
+  font-weight: 600;
+}

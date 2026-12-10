@@ -3,7 +3,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, RouterLink } from '@angular/router';
-import { AlertController } from '@ionic/angular';
+import { AlertController, ModalController } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth/auth.service';
 import { ListService } from '../../core/list/list.service';
@@ -41,6 +41,7 @@ describe('HomePage list summary', () => {
       refreshing: signal(false),
       statusEdits: signal(new Map()),
       progressEdits: signal(new Map()),
+      scoreEdits: signal(new Map()),
       shownProgress: () => 0,
       unsavedMediaIds: signal(new Set()),
       message: signal<string | null>(null),
@@ -121,6 +122,7 @@ describe('HomePage names (G4)', () => {
       refreshing: signal(false),
       statusEdits: signal(new Map()),
       progressEdits: signal(new Map()),
+      scoreEdits: signal(new Map()),
       shownProgress: () => 0,
       unsavedMediaIds: signal(new Set()),
       message: signal<string | null>(null),
@@ -233,6 +235,7 @@ describe('HomePage search in my list (B1.4)', () => {
       refreshing: signal(false),
       statusEdits: signal(new Map()),
       progressEdits: signal(new Map()),
+      scoreEdits: signal(new Map()),
       shownProgress: () => 0,
       unsavedMediaIds: signal(new Set()),
       message: signal<string | null>(null),
@@ -242,7 +245,7 @@ describe('HomePage search in my list (B1.4)', () => {
     };
     const auth = { status: signal('signedIn'), viewer: signal(viewer), message: signal(null) };
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: ModalController, useValue: {} }] });
     TestBed.overrideProvider(ListService, { useValue: list });
     TestBed.overrideProvider(AuthService, { useValue: auth });
     TestBed.overrideProvider(ContentMarksService, { useValue: { marks } });
@@ -361,6 +364,7 @@ describe('HomePage time left (B4.2)', () => {
       refreshing: signal(false),
       statusEdits: signal(new Map()),
       progressEdits: signal(new Map()),
+      scoreEdits: signal(new Map()),
       shownProgress: () => 0,
       unsavedMediaIds: signal(new Set()),
       message: signal<string | null>(null),
@@ -370,7 +374,7 @@ describe('HomePage time left (B4.2)', () => {
     };
     const auth = { status: signal('signedIn'), viewer: signal({ id: 7, name: 'me' }), message: signal(null) };
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: ModalController, useValue: {} }] });
     TestBed.overrideProvider(ListService, { useValue: list });
     TestBed.overrideProvider(AuthService, { useValue: auth });
     TestBed.overrideProvider(ContentMarksService, { useValue: { marks } });

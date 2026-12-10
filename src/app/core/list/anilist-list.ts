@@ -258,6 +258,35 @@ export async function saveProgress(
   return entry;
 }
 
+/**
+ * Sets the score of an existing list entry (B1.1): 0–10, where 0 takes the score away. It goes as `scoreRaw`, AniList's
+ * own 0–100 value, so it means the same whatever scale the account shows (stars, smileys, 10 or 100 points).
+ */
+export async function saveScore(
+  accessToken: string,
+  id: number,
+  score: number,
+  fetchFn: typeof fetch,
+  options: GateOptions,
+): Promise<ListEntry> {
+  const mutation = `mutation ($id: Int!, $scoreRaw: Int!) {
+    SaveMediaListEntry(id: $id, scoreRaw: $scoreRaw) { ${ENTRY_FIELDS} }
+  }`;
+  const data = await post<{ SaveMediaListEntry?: RawEntry | null }>(
+    accessToken,
+    mutation,
+    { id, scoreRaw: Math.round(score * 10) },
+    fetchFn,
+    options,
+  );
+  const raw = data.SaveMediaListEntry;
+  const entry = raw && toEntry(raw);
+  if (!entry || entry.id !== id || entry.score !== score) {
+    throw new Error('AniList did not confirm the score.');
+  }
+  return entry;
+}
+
 /** Adds an anime to the user's list with a status. AniList creates the entry and returns it with its new id. */
 export async function addEntry(
   accessToken: string,
