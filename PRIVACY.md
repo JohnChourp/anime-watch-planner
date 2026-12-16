@@ -26,8 +26,9 @@ receives is covered by [AniList's own privacy policy and terms](https://anilist.
 
 ## What stays on your device
 
-- A copy of your list, so the app opens fast and without a network.
-- Your deferrals, your marks (main story, side story, recap, filler), your rules and your "Not for me" answers.
+- A copy of your list, with your AniList user id and name, so the app opens fast and without a network.
+- Your deferrals, your marks (main story, side story, recap, filler), your rules and your "Not for me" answers. The
+  names of these files include your AniList user id.
 - The sign-in token, in the secure storage of iOS or Android.
 - Cover images, which the app's web view may keep for a while, like a browser.
 
@@ -36,8 +37,11 @@ The app keeps its files out of iCloud and Google backups. The suggestions are wo
 ## Export and import
 
 If you tap **Export to a file**, the app writes your deferrals, marks, rules and "Not for me" answers to a file and
-opens your device's share menu. The file goes only where you send it. It holds your AniList user id, but never the
-sign-in token or your list. Before an import, the app keeps a copy of what was there, on your device.
+opens your device's share menu. The file leaves your device only if you send it. It holds your AniList user id, but
+never the sign-in token or your list.
+
+The app also keeps copies on your device: each exported file, in its temporary files, even if you do not send it; and,
+before an import, what was there until then.
 
 ## Sharing
 
@@ -47,9 +51,9 @@ described above, or in a file you export and send yourself.
 ## How long data is kept, and how to delete it
 
 - **Sign out** deletes the saved list and the sign-in token from your device. Your deferrals, marks, rules and "Not for
-  me" answers stay, so they are there when you sign in again.
-- **Uninstalling the app** deletes its files. On iPhone, the system can keep the sign-in token in the Keychain after an
-  uninstall, so **sign out first**.
+  me" answers stay, so they are there when you sign in again. The copies from an export or import stay too.
+- **Uninstalling the app** deletes all its files, these copies included. The system may clear the temporary files
+  earlier. On iPhone, the system can keep the sign-in token in the Keychain after an uninstall, so **sign out first**.
 - **On Android** you can also use Settings → Apps → Anime Planner for AniList → Storage → Clear data.
 - **A file you exported** stays where you saved or sent it, until you delete it there.
 - **Your list and account on AniList** stay on AniList. You manage them on [anilist.co](https://anilist.co). Signing out
