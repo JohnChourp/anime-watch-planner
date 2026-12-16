@@ -1,0 +1,72 @@
+# Privacy Policy: Anime Planner for AniList
+
+Last updated: 16 December 2026
+
+This policy covers the mobile app **Anime Planner for AniList** (iOS and Android), made by Ioannis Chourpouliadis
+("the developer"). It is an unofficial app, not affiliated with or endorsed by AniList.
+
+**In short:** the app works with your own AniList account. It talks only to AniList. The developer has no server and
+never receives your data. There are no ads, no analytics and no crash reporting.
+
+## What the app sends to AniList
+
+The app needs an AniList account. You sign in on AniList's own page, so the app never sees your password. AniList then
+gives the app a sign-in token. With it, the app sends these to AniList, over an encrypted connection (HTTPS):
+
+- **Who you are:** the token, to read your AniList user id and name and your anime list.
+- **The changes you make:** an anime you add, its status, the episodes you have watched and your score.
+- **What you search for:** the words you type when you search AniList for an anime. Searching your own list stays on
+  your device.
+
+Cover images load from AniList's image servers. As with any website, AniList can see your IP address and basic
+technical details of these requests.
+
+The app uses this only to show and update your list and to suggest what to watch next. What AniList does with data it
+receives is covered by [AniList's own privacy policy and terms](https://anilist.co/terms).
+
+## What stays on your device
+
+- A copy of your list, so the app opens fast and without a network.
+- Your deferrals, your marks (main story, side story, recap, filler), your rules and your "Not for me" answers.
+- The sign-in token, in the secure storage of iOS or Android.
+- Cover images, which the app's web view may keep for a while, like a browser.
+
+The app keeps its files out of iCloud and Google backups. The suggestions are worked out on your device.
+
+## Export and import
+
+If you tap **Export to a file**, the app writes your deferrals, marks, rules and "Not for me" answers to a file and
+opens your device's share menu. The file goes only where you send it. It holds your AniList user id, but never the
+sign-in token or your list. Before an import, the app keeps a copy of what was there, on your device.
+
+## Sharing
+
+The developer does not sell your data or share it with anyone. Your data leaves your device only to AniList, as
+described above, or in a file you export and send yourself.
+
+## How long data is kept, and how to delete it
+
+- **Sign out** deletes the saved list and the sign-in token from your device. Your deferrals, marks, rules and "Not for
+  me" answers stay, so they are there when you sign in again.
+- **Uninstalling the app** deletes its files. On iPhone, the system can keep the sign-in token in the Keychain after an
+  uninstall, so **sign out first**.
+- **On Android** you can also use Settings → Apps → Anime Planner for AniList → Storage → Clear data.
+- **A file you exported** stays where you saved or sent it, until you delete it there.
+- **Your list and account on AniList** stay on AniList. You manage them on [anilist.co](https://anilist.co). Signing out
+  does not withdraw the access you gave the app there; to do that, use **Revoke App** in
+  [your AniList settings, under Apps](https://anilist.co/settings/apps).
+
+The developer holds no data about you, so there is nothing for the developer to delete.
+
+## Children
+
+The app is not meant for children under 13, and AniList does not allow them to use its service.
+
+## Changes
+
+Any change to this policy is published on this page, with a new date. The history of the page and the source code of the
+app are public: https://github.com/JohnChourp/anime-watch-planner
+
+## Contact
+
+Ioannis Chourpouliadis, jonhiedarn@gmail.com

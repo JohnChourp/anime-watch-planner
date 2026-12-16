@@ -29,6 +29,9 @@ import { ContentMarksService } from '../../core/next/content-marks.service';
 
 import { AnimeCardComponent } from './anime-card.component';
 
+/** The app's privacy policy (6.1): `PRIVACY.md` of this repository, the same address as in the stores. */
+export const PRIVACY_URL = 'https://github.com/JohnChourp/anime-watch-planner/blob/main/PRIVACY.md';
+
 @Component({
   selector: 'app-home',
   templateUrl: 'home.page.html',
@@ -62,6 +65,7 @@ export class HomePage {
   protected readonly signingIn = computed(() => this.auth.status() === 'signingIn');
   private readonly alerts = inject(AlertController);
   private askingSignOut = false;
+  protected readonly privacyUrl = PRIVACY_URL;
 
   protected readonly list = inject(ListService);
   private readonly marks = inject(ContentMarksService);
