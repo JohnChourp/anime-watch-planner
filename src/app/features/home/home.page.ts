@@ -31,6 +31,8 @@ import { AnimeCardComponent } from './anime-card.component';
 
 /** The app's privacy policy (6.1): `PRIVACY.md` of this repository, the same address as in the stores. */
 export const PRIVACY_URL = 'https://github.com/JohnChourp/anime-watch-planner/blob/main/PRIVACY.md';
+/** Where the data comes from, and that the app is not AniList's (6.3). The stores' texts say the same (6.4, 6.5). */
+export const ANILIST_CREDIT = 'Data and cover images from AniList. Unofficial app, not affiliated with AniList.';
 
 @Component({
   selector: 'app-home',
@@ -66,6 +68,7 @@ export class HomePage {
   private readonly alerts = inject(AlertController);
   private askingSignOut = false;
   protected readonly privacyUrl = PRIVACY_URL;
+  protected readonly credit = ANILIST_CREDIT;
 
   protected readonly list = inject(ListService);
   private readonly marks = inject(ContentMarksService);

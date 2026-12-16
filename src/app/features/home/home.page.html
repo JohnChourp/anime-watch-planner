@@ -128,6 +128,7 @@
     } }
     <ion-button class="action" fill="outline" (click)="signOut()">Sign out</ion-button>
     <a class="privacy" [href]="privacyUrl" target="_blank" rel="noopener">Privacy policy</a>
+    <p class="credit">{{ credit }}</p>
   </section>
   } @else {
   <section class="state">
@@ -145,6 +146,7 @@
       {{ signingIn() ? 'Signing in…' : 'Sign in with AniList' }}
     </ion-button>
     <a class="privacy" [href]="privacyUrl" target="_blank" rel="noopener">Privacy policy</a>
+    <p class="credit">{{ credit }}</p>
   </section>
   }
 </ion-content>
