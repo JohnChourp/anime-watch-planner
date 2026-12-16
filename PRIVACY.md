@@ -69,4 +69,4 @@ app are public: https://github.com/JohnChourp/anime-watch-planner
 
 ## Contact
 
-Ioannis Chourpouliadis, jonhiedarn@gmail.com
+Ioannis Chourpouliadis, johniedarn@gmail.com
