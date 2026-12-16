@@ -9,7 +9,9 @@
 
 <ion-content>
   <section class="rules">
-    @if (rules.readFailed()) {
+    @if (deleting()) {
+    <p class="hint" role="status">Deleting your data on this phone…</p>
+    } @else { @if (rules.readFailed()) {
     <p class="hint" role="alert">
       Your rules could not be read on this device, so the defaults are used now and cannot be changed. The app tries
       again each time you open this page.
@@ -194,10 +196,13 @@
       aria-label="Import file"
       (change)="importData(picker)"
     />
+    <ion-button expand="block" fill="outline" color="danger" [disabled]="dataBusy()" (click)="deleteData()">
+      Delete data on this phone
+    </ion-button>
     @if (dataMessage(); as m) {
     <p class="hint data-message" role="status">{{ m }}</p>
     } } @else {
     <p class="hint">Reading your rules…</p>
-    }
+    } }
   </section>
 </ion-content>

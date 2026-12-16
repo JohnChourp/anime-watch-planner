@@ -766,6 +766,12 @@ export class ListService {
     await this.run(() => this.store.delete());
   }
 
+  /** After a sign-out: deletes the saved list, and throws when it is still on the phone (6.2). */
+  async deleteSaved(): Promise<void> {
+    await this.clear();
+    await this.run(() => this.store.deleteAll());
+  }
+
   /** One job at a time; a second call waits for the first and then runs. */
   private async run(job: () => Promise<void>): Promise<void> {
     const next = this.running.then(job);

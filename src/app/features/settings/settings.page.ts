@@ -18,8 +18,11 @@ import {
   IonTitle,
   IonToggle,
   IonToolbar,
+  NavController,
+  ToastController,
 } from '@ionic/angular';
 
+import { AuthService } from '../../core/auth/auth.service';
 import { AppDataService, DataProblem, checkImportSize } from '../../core/data/app-data.service';
 import { ListService } from '../../core/list/list.service';
 import { DEFAULT_RULE_SETTINGS, type RuleSettings } from '../../core/next/rule-settings';
@@ -73,11 +76,16 @@ export class SettingsPage {
   protected readonly list = inject(ListService);
   protected readonly rules = inject(RuleSettingsService);
   private readonly alerts = inject(AlertController);
+  private readonly auth = inject(AuthService);
   protected readonly message = signal<string | null>(null);
   /** Export and import (B6.1). */
   protected readonly data = inject(AppDataService);
   protected readonly dataMessage = signal<string | null>(null);
   protected readonly dataBusy = signal(false);
+  /** Deleting everything (6.2): the page shows only this until it ends. */
+  protected readonly deleting = signal(false);
+  private readonly nav = inject(NavController);
+  private readonly toasts = inject(ToastController);
   protected readonly defaults = DEFAULT_RULE_SETTINGS;
   protected readonly gapChoices = SEQUEL_GAP_CHOICES;
   protected readonly lowScoreChoices = LOW_SCORE_CHOICES;
@@ -133,6 +141,47 @@ export class SettingsPage {
       await this.data.import(await file.text());
       return 'Imported. What was here before is kept in a copy on this phone.';
     }, 'The import did not finish. What was here before is kept in a copy on this phone. Try again.');
+  }
+
+  /** "Delete data on this phone" (6.2): asks, deletes everything and signs out, then goes to the sign-in screen. */
+  protected async deleteData(): Promise<void> {
+    if (this.dataBusy()) return;
+    this.dataBusy.set(true);
+    this.dataMessage.set(null);
+    try {
+      const alert = await this.alerts.create({
+        header: 'Delete your data on this phone?',
+        message:
+          'This signs you out and deletes the saved list, deferrals, marks, rules and "Not for me" answers of every ' +
+          'AniList account used on this phone, with their copies. It cannot be undone: export first to keep them. ' +
+          'Your list on AniList and files you sent elsewhere stay. Cover images may stay in the app for a while.',
+        backdropDismiss: false,
+        buttons: [
+          { text: 'Cancel', role: 'cancel' },
+          { text: 'Delete', role: 'destructive' },
+        ],
+      });
+      await alert.present();
+      const { role } = await alert.onDidDismiss();
+      if (role !== 'destructive') return;
+      this.deleting.set(true);
+      let result = 'Your data on this phone was deleted.';
+      try {
+        await this.data.deleteAll();
+      } catch (error) {
+        result = error instanceof DataProblem ? error.message : 'The deletion did not finish. Try again.';
+        if (this.auth.status() === 'signedIn') {
+          this.dataMessage.set(result);
+          return;
+        }
+      }
+      await this.nav.navigateRoot('/home');
+      const toast = await this.toasts.create({ message: result, duration: 5000, position: 'bottom' });
+      await toast.present();
+    } finally {
+      this.deleting.set(false);
+      this.dataBusy.set(false);
+    }
   }
 
   /** "Off", "6 months", "2 years". */

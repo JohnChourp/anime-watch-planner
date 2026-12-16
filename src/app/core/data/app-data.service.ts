@@ -3,6 +3,8 @@ import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 
+import { AuthPlatform } from '../auth/auth-platform';
+import { AuthService } from '../auth/auth.service';
 import { ListService } from '../list/list.service';
 import type { AccountFile } from '../next/account-file';
 import { ContentMarksService } from '../next/content-marks.service';
@@ -21,6 +23,10 @@ const DIR = Directory.LibraryNoCloud;
 /** The four files of an account, in the order an import writes them (B6.1). */
 const KEYS = ['deferrals', 'content-marks', 'rule-settings', 'feedback'] as const;
 type FileKey = (typeof KEYS)[number];
+/** Every account's files, with their temporary and damaged ones, and the copies an import kept (6.2). */
+const OUR_FILE = new RegExp(`^(?:${KEYS.join('|')}|before-import)-`);
+/** The exported files left in the app's cache folder. */
+const EXPORTED_FILE = /^anime-planner-\d{4}-\d{2}-\d{2}\.json$/;
 
 /**
  * The export file: each account file as it is saved on the phone, under its name. It never holds the AniList
@@ -46,6 +52,9 @@ const OTHER_ACCOUNT = 'This file is from another AniList account. Nothing was ch
 const NOT_SAVED = 'Could not save on this phone, so nothing was changed. Try again.';
 const ROLLED_BACK = 'The import did not finish, so your data was put back as it was. Try again.';
 const DAMAGED = 'Part of this file could not be read: it may be damaged. Nothing was changed.';
+const NOT_DELETED = 'Not everything could be deleted, and you are still signed in. Try again.';
+const LIST_LEFT =
+  'You are signed out, but the saved list could not be deleted. The app tries again the next time it opens.';
 
 /**
  * Export and import of the data that lives only on this phone (B6.1, ClickUp `1amndjnuf8q`): deferrals, content
@@ -56,6 +65,8 @@ const DAMAGED = 'Part of this file could not be read: it may be damaged. Nothing
 @Injectable({ providedIn: 'root' })
 export class AppDataService {
   private readonly list = inject(ListService);
+  private readonly auth = inject(AuthService);
+  private readonly authPlatform = inject(AuthPlatform);
   private readonly files: Record<FileKey, AccountFile<unknown>> = {
     deferrals: inject(DeferralService).file as AccountFile<unknown>,
     'content-marks': inject(ContentMarksService).file as AccountFile<unknown>,
@@ -164,6 +175,40 @@ export class AppDataService {
         throw error;
       }
       throw new DataProblem(ROLLED_BACK);
+    }
+  }
+
+  /**
+   * "Delete data on this phone" (6.2): everything the app saved here, of every AniList account, and the sign-in. The
+   * files go first, while a failure can still be tried again from the page; then the sign-out and the saved list.
+   * Throws a DataProblem when something is left. Not deleted: the list on AniList, files the user sent elsewhere, and
+   * the cover images in the web view's own cache.
+   */
+  async deleteAll(): Promise<void> {
+    await Promise.all(KEYS.map((key) => this.files[key].forget()));
+    try {
+      await this.deleteFiles(DIR, OUR_FILE);
+      // In a browser an export is a download, so there is nothing in the cache.
+      if (Capacitor.isNativePlatform()) await this.deleteFiles(Directory.Cache, EXPORTED_FILE);
+    } catch {
+      await this.whenRead(); // Shows what is still here.
+      throw new DataProblem(NOT_DELETED);
+    }
+    await this.auth.signOut();
+    await this.authPlatform.deletePending().catch(() => undefined); // Holds no account data.
+    const signOutProblem = this.auth.message();
+    try {
+      await this.list.deleteSaved();
+    } catch {
+      throw new DataProblem(LIST_LEFT);
+    }
+    if (signOutProblem) throw new DataProblem(signOutProblem);
+  }
+
+  private async deleteFiles(directory: Directory, ours: RegExp): Promise<void> {
+    const { files } = await Filesystem.readdir({ path: '', directory });
+    for (const { name } of files) {
+      if (ours.test(name)) await Filesystem.deleteFile({ path: name, directory });
     }
   }
 

@@ -86,6 +86,19 @@ export class AccountFile<T> {
     return job;
   }
 
+  /**
+   * Drops what is in memory, once the write or read on its way has ended, so deleted data (6.2) is neither shown nor
+   * saved again. Nothing can be written until the file is read again: `ready()`, or the next time an account is shown.
+   */
+  async forget(): Promise<void> {
+    await this.writes;
+    await this.loadJob;
+    this.loading = null;
+    this.loadedFor.set(null);
+    this.unreadable.set(null);
+    this.saved.set(this.format.empty);
+  }
+
   private fileFor(userId: number): string {
     return `${this.format.stem}-${userId}.json`;
   }

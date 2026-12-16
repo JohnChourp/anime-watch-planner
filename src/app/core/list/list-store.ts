@@ -132,6 +132,17 @@ export class ListStore {
     }
     this.marked = undefined;
   }
+
+  /** As `delete`, for "Delete data on this phone" (6.2): throws when a file is still there, and drops the flag too. */
+  async deleteAll(): Promise<void> {
+    const { files } = await Filesystem.readdir({ path: '', directory: DIR });
+    for (const { name } of files) {
+      if ([FILE, TEMP, STALE].includes(name)) await Filesystem.deleteFile({ path: name, directory: DIR });
+    }
+    localStorage.removeItem(STALE_FALLBACK);
+    this.fallbackMarked = false;
+    this.marked = undefined;
+  }
 }
 
 /** Validate fields used by the editor before exposing rows from a locally stored JSON file. */

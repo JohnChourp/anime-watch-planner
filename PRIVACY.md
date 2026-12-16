@@ -50,6 +50,9 @@ described above, or in a file you export and send yourself.
 
 ## How long data is kept, and how to delete it
 
+- **Delete data on this phone**, on the Rules page, signs you out and deletes everything the app saved on your device,
+  for every AniList account used there: the list, deferrals, marks, rules, "Not for me" answers, the copies from an
+  export or import, and the sign-in token. Cover images may stay in the app's web view for a while.
 - **Sign out** deletes the saved list and the sign-in token from your device. Your deferrals, marks, rules and "Not for
   me" answers stay, so they are there when you sign in again. The copies from an export or import stay too.
 - **Uninstalling the app** deletes all its files, these copies included. The system may clear the temporary files
