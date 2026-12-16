@@ -98,3 +98,61 @@ test('exports the data on this phone to a file and imports it back, after a ques
   await expect(main.getByRole('heading', { name: 'Sports Pick' })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Waiting' })).toBeHidden();
 });
+
+test('deletes the data on this phone, signs out, and starts empty after the next sign-in (6.2)', async ({ page }) => {
+  const entries = [
+    entry(1, 'Liked Show', 'COMPLETED', { score: 10, completedAt: { year: 2019, month: 5, day: 1 } }),
+    entry(2, 'Sports Pick', 'PLANNING'),
+  ];
+  let writes = 0;
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    const { query } = route.request().postDataJSON();
+    if (query.includes('mutation')) writes++;
+    if (query.includes('Viewer')) return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
+    return route.fulfill({
+      json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries }] } } },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'What to watch next' }).click();
+  const main = page.getByRole('article', { name: 'Main pick' });
+  await main.getByRole('button', { name: 'Defer' }).click();
+  await page.getByRole('form', { name: 'Deferral' }).getByLabel('Not before').fill('2099-11-01');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('list', { name: 'Waiting' })).toContainText('deferred');
+
+  await page.getByRole('link', { name: 'Your rules' }).click();
+  const remove = page.getByRole('button', { name: 'Delete data on this phone' });
+  const question = page.getByRole('alertdialog');
+  await remove.click();
+  await expect(question).toContainText('every AniList account used on this phone');
+  await expect(question).toContainText("AniList's sign-in page may still remember you");
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toBeHidden();
+  await remove.click();
+  await question.getByRole('button', { name: 'Delete' }).click();
+
+  await expect(page.getByRole('button', { name: 'Sign in with AniList' })).toBeVisible();
+  await expect(page.getByText('Your data on this phone was deleted.')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('capacitor-storage_anilist.token'))).toBeNull();
+  // Nothing of the app's is left in the web version of the phone's file storage.
+  const left = await page.evaluate(
+    () =>
+      new Promise<string[]>((resolve, reject) => {
+        const open = indexedDB.open('Disc');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const all = open.result.transaction('FileStorage').objectStore('FileStorage').getAllKeys();
+          all.onsuccess = () => resolve(all.result.map(String));
+        };
+      }),
+  );
+  expect(left.filter((path) => /\.(json|stale|tmp)/.test(path))).toEqual([]);
+
+  // The same account again (the test's start-up script signs in): the deferral is gone, and AniList was never written.
+  await page.reload();
+  await page.getByRole('link', { name: 'What to watch next' }).click();
+  await expect(main.getByRole('heading', { name: 'Sports Pick' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Waiting' })).toBeHidden();
+  expect(writes).toBe(0);
+});

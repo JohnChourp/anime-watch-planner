@@ -4,6 +4,8 @@ import { Capacitor } from '@capacitor/core';
 import { Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 
+import { AuthPlatform } from '../auth/auth-platform';
+import { AuthService } from '../auth/auth.service';
 import { ListService } from '../list/list.service';
 import { ContentMarksService } from '../next/content-marks.service';
 import { DeferralService } from '../next/deferral.service';
@@ -68,9 +70,24 @@ const SAVED = {
   },
 };
 
-async function setup(userId: number | null = 7) {
+/** The shown account, the sign-in and the saved list, as "Delete data on this phone" (6.2) sees them. */
+let account: ReturnType<typeof signal<number | null>>;
+const signIn = { message: signal<string | null>(null), signOut: vi.fn(), deletePending: vi.fn(), deleteSaved: vi.fn() };
+
+function provide(userId: number | null) {
+  account = signal<number | null>(userId);
+  signIn.message.set(null);
+  signIn.signOut.mockReset().mockImplementation(async () => account.set(null));
+  signIn.deletePending.mockReset().mockResolvedValue(undefined);
+  signIn.deleteSaved.mockReset().mockResolvedValue(undefined);
   TestBed.configureTestingModule({});
-  TestBed.overrideProvider(ListService, { useValue: { userId: signal(userId) } });
+  TestBed.overrideProvider(ListService, { useValue: { userId: account, deleteSaved: signIn.deleteSaved } });
+  TestBed.overrideProvider(AuthService, { useValue: { message: signIn.message, signOut: signIn.signOut } });
+  TestBed.overrideProvider(AuthPlatform, { useValue: { deletePending: signIn.deletePending } });
+}
+
+async function setup(userId: number | null = 7) {
+  provide(userId);
   const service = TestBed.inject(AppDataService);
   TestBed.tick();
   await settle();
@@ -134,8 +151,7 @@ describe('AppDataService (B6.1)', () => {
   });
 
   it('waits for the files to be read before an export (review 1 of #27)', async () => {
-    TestBed.configureTestingModule({});
-    TestBed.overrideProvider(ListService, { useValue: { userId: signal(7) } });
+    provide(7);
     const service = TestBed.inject(AppDataService);
     await service.export(now);
     const sent = JSON.parse(disk.get('anime-planner-2026-12-16.json') as string);
@@ -250,5 +266,119 @@ describe('AppDataService (B6.1)', () => {
     const service = await setup(null);
     expect(() => service.exportText(now)).toThrow(/List page first/);
     await expect(service.import('{}', now)).rejects.toThrow(/List page first/);
+  });
+});
+
+describe('AppDataService, delete data on this phone (6.2)', () => {
+  /** Files of two accounts, with every kind the app writes, and files that are not the app's own. */
+  const ours = [
+    'deferrals-7.json',
+    'deferrals-7.json.tmp',
+    'deferrals-7.damaged-1.json',
+    'content-marks-7.json',
+    'rule-settings-7.json',
+    'feedback-7.json',
+    'feedback-8.json',
+    'before-import-7-1.json',
+    'before-import-8-2.json',
+  ];
+  let cache: Set<string>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+    disk = new Map([...ours, 'profileInstalled', 'anilist.sign-out-pending'].map((name) => [name, '{}']));
+    for (const [name, value] of Object.entries(SAVED)) disk.set(name, JSON.stringify(value));
+    cache = new Set(['anime-planner-2026-12-16.json', 'anime-planner-2026-12-17.json', 'other.json']);
+    fs.readdir.mockImplementation(async ({ directory }) => ({
+      files: [...(directory === 'CACHE' ? cache : disk.keys())].map((name) => ({ name }) as never),
+    }));
+    fs.readFile.mockImplementation(async ({ path }) => ({ data: disk.get(path) as string }));
+    fs.writeFile.mockImplementation(async ({ path, data }) => {
+      disk.set(path, data as string);
+      return { uri: path };
+    });
+    fs.rename.mockImplementation(async ({ from, to }) => {
+      disk.set(to, disk.get(from) as string);
+      disk.delete(from);
+    });
+    fs.deleteFile.mockImplementation(async ({ path, directory }) => {
+      if (directory === 'CACHE') cache.delete(path);
+      else disk.delete(path);
+    });
+  });
+
+  it('deletes the files of every account, the copies and the exports, and nothing else; then signs out', async () => {
+    const service = await setup();
+    signIn.signOut.mockImplementation(async () => {
+      expect([...disk.keys()].filter((name) => ours.includes(name))).toEqual([]);
+      account.set(null);
+    });
+    await service.deleteAll();
+    // The sign-out marker stays: it makes the next start finish a sign-out whose token could not be deleted.
+    expect([...disk.keys()].sort()).toEqual(['anilist.sign-out-pending', 'profileInstalled']);
+    expect([...cache]).toEqual(['other.json']);
+    expect(signIn.signOut).toHaveBeenCalledOnce();
+    expect(signIn.deletePending).toHaveBeenCalledOnce();
+    expect(signIn.deleteSaved).toHaveBeenCalledOnce();
+  });
+
+  it('shows and saves nothing old when the same account signs in again', async () => {
+    const service = await setup();
+    const deferrals = TestBed.inject(DeferralService);
+    expect(deferrals.deferrals()?.length).toBe(1);
+    await service.deleteAll();
+    account.set(7);
+    TestBed.tick();
+    await settle();
+    expect(deferrals.deferrals()).toEqual([]);
+    await deferrals.put({ mediaId: 5, notBefore: new Date(Date.UTC(2027, 0, 1)), order: [], skip: [] });
+    expect(
+      JSON.parse(disk.get('deferrals-7.json') as string).deferrals.map((d: { mediaId: number }) => d.mediaId),
+    ).toEqual([5]);
+  });
+
+  it('waits for a write on its way, so it cannot come back after the deletion', async () => {
+    const service = await setup();
+    const write = fs.writeFile.getMockImplementation()!;
+    let finish!: () => void;
+    fs.writeFile.mockImplementationOnce(async (options) => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      return write(options);
+    });
+    const saving = TestBed.inject(DeferralService).remove([2]);
+    const deleting = service.deleteAll();
+    await settle();
+    finish();
+    await Promise.all([saving, deleting]);
+    expect([...disk.keys()].some((name) => name.startsWith('deferrals-'))).toBe(false);
+  });
+
+  it('stays signed in, shows what is left and says so when a file cannot be deleted', async () => {
+    const service = await setup();
+    const remove = fs.deleteFile.getMockImplementation()!;
+    fs.deleteFile.mockImplementation(async (options) => {
+      if (options.path === 'deferrals-7.json') throw new Error('locked');
+      return remove(options);
+    });
+    await expect(service.deleteAll()).rejects.toThrow(/still signed in/);
+    expect(signIn.signOut).not.toHaveBeenCalled();
+    expect(
+      TestBed.inject(DeferralService)
+        .deferrals()
+        ?.map((d) => d.mediaId),
+    ).toEqual([2]);
+    // A second try finishes.
+    fs.deleteFile.mockImplementation(remove);
+    await service.deleteAll();
+    expect(signIn.signOut).toHaveBeenCalledOnce();
+  });
+
+  it('never says it is done when the saved list or the sign-in is still there', async () => {
+    const service = await setup();
+    signIn.deleteSaved.mockRejectedValueOnce(new Error('locked'));
+    await expect(service.deleteAll()).rejects.toThrow(/saved list could not be deleted/);
+    signIn.signOut.mockImplementation(async () => signIn.message.set('Sign-out did not fully finish on this device.'));
+    await expect(service.deleteAll()).rejects.toThrow(/Sign-out did not fully finish/);
   });
 });

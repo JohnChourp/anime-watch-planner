@@ -193,6 +193,19 @@ describe('ListStore', () => {
     expect(fs.deleteFile).toHaveBeenCalledWith({ path: 'anilist-list.json', directory: 'LIBRARY_NO_CLOUD' });
   });
 
+  it('deletes every list file and the flag for "Delete data on this phone", and fails when one stays (6.2)', async () => {
+    const names = ['anilist-list.json', 'anilist-list.json.tmp', 'anilist-list.stale', 'deferrals-7.json'];
+    fs.readdir.mockResolvedValue({ files: names.map((name) => ({ name })) } as never);
+    fs.deleteFile.mockResolvedValue();
+    localStorage.setItem('anilist.list-needs-refresh', '1');
+    await store.deleteAll();
+    expect(fs.deleteFile.mock.calls.map(([options]) => options.path)).toEqual(names.slice(0, 3));
+    expect(localStorage.getItem('anilist.list-needs-refresh')).toBeNull();
+    expect(store.needsRefresh).toBe(false);
+    fs.deleteFile.mockRejectedValueOnce(new Error('locked'));
+    await expect(store.deleteAll()).rejects.toThrow('locked');
+  });
+
   it('tries the cache, temporary file and stale marker when the folder cannot be listed', async () => {
     fs.readdir.mockRejectedValue(new Error('no folder'));
     fs.deleteFile.mockRejectedValue(new Error('missing'));

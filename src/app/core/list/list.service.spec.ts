@@ -57,6 +57,9 @@ class FakeStore {
     this.saved = null;
     this.needsRefresh = false;
   }
+  async deleteAll() {
+    await this.delete();
+  }
 }
 
 const entry = (id: number, updatedAt: number, mediaId = id) => ({
@@ -517,6 +520,46 @@ describe('ListService', () => {
     list.useFetch(listFetch(401).fn);
     await list.sync(7, now);
     expect(auth.expired).toBe(1);
+  });
+
+  it('deletes the saved list for good after a refresh on its way, and says when it could not (6.2)', async () => {
+    let finish!: () => void;
+    const { fn } = listFetch(200);
+    list.useFetch((async (url: string, init: RequestInit) => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      return fn(url, init);
+    }) as unknown as typeof fetch);
+    const syncing = list.sync(7, now);
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    const deleting = list.deleteSaved();
+    expect(list.entries()).toBeNull(); // Off the screen at once.
+    finish();
+    await Promise.all([syncing, deleting]);
+    expect(store.saved).toBeNull();
+
+    store.deleteAll = async () => {
+      throw new Error('locked');
+    };
+    await expect(list.deleteSaved()).rejects.toThrow('locked');
+  });
+
+  it('keeps the list of a sign-in made while the deletion waits (review of #29)', async () => {
+    let finishDelete!: () => void;
+    const remove = store.delete.bind(store);
+    store.delete = async () => {
+      store.delete = remove;
+      await new Promise<void>((resolve) => (finishDelete = resolve));
+      await remove();
+    };
+    const { fn } = listFetch(200);
+    list.useFetch(fn);
+    const deleting = list.deleteSaved();
+    const syncing = list.sync(7, now); // Signed in again at once.
+    await vi.waitFor(() => expect(finishDelete).toBeDefined());
+    finishDelete();
+    await Promise.all([deleting, syncing]);
+    expect(store.saved?.userId).toBe(7);
+    expect(list.entries()?.length).toBe(2);
   });
 
   it('sign-out during a check does not save the old list back', async () => {

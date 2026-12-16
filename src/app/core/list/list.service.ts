@@ -766,6 +766,14 @@ export class ListService {
     await this.run(() => this.store.delete());
   }
 
+  /**
+   * After a sign-out: deletes the saved list, and throws when it is still on the phone (6.2). Both deletes are queued
+   * at once, so the list of a sign-in made while they wait is saved after them, never deleted by them (review of #29).
+   */
+  async deleteSaved(): Promise<void> {
+    await Promise.all([this.clear(), this.run(() => this.store.deleteAll())]);
+  }
+
   /** One job at a time; a second call waits for the first and then runs. */
   private async run(job: () => Promise<void>): Promise<void> {
     const next = this.running.then(job);

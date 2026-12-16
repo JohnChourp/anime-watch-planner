@@ -1,8 +1,9 @@
 import { signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { AlertController } from '@ionic/angular';
+import { AlertController, NavController, ToastController } from '@ionic/angular';
 
+import { AuthService } from '../../core/auth/auth.service';
 import { AppDataService, DataProblem } from '../../core/data/app-data.service';
 import { ListService } from '../../core/list/list.service';
 import { DEFAULT_RULE_SETTINGS, type RuleSettings } from '../../core/next/rule-settings';
@@ -19,6 +20,7 @@ interface PageParts {
   resetAll(): Promise<void>;
   exportData(): Promise<void>;
   importData(picker: HTMLInputElement): Promise<void>;
+  deleteData(): Promise<void>;
 }
 
 let fixture: ComponentFixture<SettingsPage>;
@@ -43,7 +45,14 @@ function render(entries: unknown[] | null = []) {
     retry: vi.fn(),
     export: vi.fn(async () => undefined),
     import: vi.fn(async (_text: string) => undefined),
+    deleteAll: vi.fn(async () => undefined),
   };
+  const status = signal('signedIn');
+  const nav = { navigateRoot: vi.fn(async () => true) };
+  const toasts = { create: vi.fn(async (_options: { message: string }) => ({ present: async () => undefined })) };
+  TestBed.overrideProvider(AuthService, { useValue: { status } });
+  TestBed.overrideProvider(NavController, { useValue: nav });
+  TestBed.overrideProvider(ToastController, { useValue: toasts });
   TestBed.overrideProvider(AppDataService, { useValue: data });
   TestBed.overrideProvider(AlertController, {
     useValue: {
@@ -56,6 +65,9 @@ function render(entries: unknown[] | null = []) {
     page: fixture.nativeElement as HTMLElement,
     rules,
     data,
+    status,
+    nav,
+    toasts,
     parts: fixture.componentInstance as unknown as PageParts,
   };
 }
@@ -220,5 +232,44 @@ describe('SettingsPage', () => {
     await parts.exportData();
     fixture.detectChanges();
     expect(text()).toContain('Could not export on this device. Try again.');
+  });
+
+  it('deletes the data on this phone only after a yes, then opens the sign-in screen and says so (6.2)', async () => {
+    const { page, parts, data, status, nav, toasts } = render();
+    expect(page.textContent).toContain('Delete data on this phone');
+    alertRole = 'cancel';
+    await parts.deleteData();
+    expect(data.deleteAll).not.toHaveBeenCalled();
+
+    alertRole = 'destructive';
+    data.deleteAll.mockImplementationOnce(async () => {
+      fixture.detectChanges();
+      expect(page.textContent).toContain('Deleting your data on this phone…');
+      status.set('signedOut');
+      return undefined;
+    });
+    await parts.deleteData();
+    expect(nav.navigateRoot).toHaveBeenCalledWith('/home');
+    expect(toasts.create.mock.calls[0][0].message).toBe('Your data on this phone was deleted.');
+  });
+
+  it('stays on the page when something could not be deleted, and never says it was (6.2)', async () => {
+    const { page, parts, data, status, nav, toasts } = render();
+    alertRole = 'destructive';
+    data.deleteAll.mockRejectedValueOnce(
+      new DataProblem('Not everything could be deleted, and you are still signed in.'),
+    );
+    await parts.deleteData();
+    fixture.detectChanges();
+    expect(page.textContent).toContain('Not everything could be deleted');
+    expect(nav.navigateRoot).not.toHaveBeenCalled();
+
+    data.deleteAll.mockImplementationOnce(async () => {
+      status.set('signedOut');
+      throw new DataProblem('You are signed out, but the saved list could not be deleted.');
+    });
+    await parts.deleteData();
+    expect(nav.navigateRoot).toHaveBeenCalledOnce();
+    expect(toasts.create.mock.calls[0][0].message).toContain('could not be deleted');
   });
 });
