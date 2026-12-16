@@ -184,8 +184,16 @@
     <ion-button expand="block" fill="outline" [disabled]="dataBusy()" (click)="picker.click()">
       Import from a file
     </ion-button>
-    <!-- No accept filter: Android greys out a file saved as another type; the app checks the file itself. -->
-    <input #picker class="picker" type="file" aria-label="Import file" (change)="importData(picker)" />
+    <!-- No image or video type, so iOS offers no camera (the app has no camera permission); Android still takes a
+      file that mail or a cloud app saved as text or a plain file. The app checks the file itself. -->
+    <input
+      #picker
+      class="picker"
+      type="file"
+      accept=".json,application/json,text/plain,application/octet-stream"
+      aria-label="Import file"
+      (change)="importData(picker)"
+    />
     @if (dataMessage(); as m) {
     <p class="hint data-message" role="status">{{ m }}</p>
     } } @else {

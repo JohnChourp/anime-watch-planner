@@ -158,13 +158,33 @@ describe('AppDataService (B6.1)', () => {
     ).toEqual([2]);
   });
 
-  it('keeps only the newest copy of an account before an import (review 1 of #27)', async () => {
+  it('keeps the first copy of an account and the newest, and deletes the ones between (review 2 of #27)', async () => {
     disk.set('before-import-7-1.json', '{}');
-    disk.set('before-import-8-1.json', '{}');
+    disk.set('before-import-7-5.json', '{}');
+    disk.set('before-import-71-2.json', '{}');
+    disk.set('before-import-8-3.json', '{}');
     const service = await setup();
     await service.import(service.exportText(now), now);
     const copies = [...disk.keys()].filter((name) => name.startsWith('before-import-'));
-    expect(copies.sort()).toEqual([`before-import-7-${now.getTime()}.json`, 'before-import-8-1.json']);
+    const kept = ['before-import-7-1.json', `before-import-7-${now.getTime()}.json`];
+    expect(copies.sort()).toEqual([...kept, 'before-import-71-2.json', 'before-import-8-3.json'].sort());
+  });
+
+  it('says the copy holds the data when it cannot be put back either (review 2 of #27)', async () => {
+    const service = await setup();
+    const file = exported(service);
+    file.files.deferrals = { version: 1, deferrals: [] };
+    const write = fs.writeFile.getMockImplementation();
+    let deferralWrites = 0;
+    fs.writeFile.mockImplementation(async (options) => {
+      if (options.path === 'rule-settings-7.json.tmp') throw new Error('disk full');
+      if (options.path === 'deferrals-7.json.tmp' && ++deferralWrites > 1) throw new Error('still full');
+      return write!(options);
+    });
+    const error = await service.import(JSON.stringify(file), now).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(DataProblem);
+    expect((error as Error).message).toBe('disk full');
   });
 
   it('refuses to export while a file cannot be read', async () => {

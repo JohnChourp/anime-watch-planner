@@ -121,7 +121,7 @@ export class AppDataService {
 
   /**
    * Checks the whole file before it writes anything, keeps what is here now in a copy on the phone
-   * (`before-import-<userId>-<time>.json`, in the export file's shape; only the newest is kept), then puts each file
+   * (`before-import-<userId>-<time>.json`, in the export file's shape; the first and the newest are kept), then puts each file
    * in place. If a write fails, the files already written are put back from that copy (review 1 of #27).
    */
   async import(text: string, now = new Date()): Promise<void> {
@@ -165,16 +165,19 @@ export class AppDataService {
     }
   }
 
-  /** Each import keeps only its own copy: older ones of the account are deleted, best effort. */
+  /**
+   * Keeps two copies of the account: the first one, from before any import, and this import's; the ones between
+   * are deleted, best effort (review 2 of #27).
+   */
   private async dropOlderCopies(userId: number, keep: string): Promise<void> {
     try {
       const { files } = await Filesystem.readdir({ path: '', directory: DIR });
-      const prefix = `before-import-${userId}-`;
-      for (const { name } of files) {
-        if (name.startsWith(prefix) && name.endsWith('.json') && name !== keep) {
-          await Filesystem.deleteFile({ path: name, directory: DIR });
-        }
-      }
+      const pattern = new RegExp(`^before-import-${userId}-(\\d+)\\.json$`);
+      const older = files
+        .map(({ name }) => ({ name, time: Number(pattern.exec(name)?.[1]) }))
+        .filter(({ name, time }) => name !== keep && Number.isFinite(time))
+        .sort((a, b) => a.time - b.time);
+      for (const { name } of older.slice(1)) await Filesystem.deleteFile({ path: name, directory: DIR });
     } catch {
       // An old copy left behind does no harm.
     }
