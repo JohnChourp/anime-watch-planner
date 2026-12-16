@@ -18,7 +18,12 @@ import { groupFranchises, type ContentRole, type Franchise } from '../../core/li
 import { ListService } from '../../core/list/list.service';
 import { ContentMarksService, type ContentMark } from '../../core/next/content-marks.service';
 import { DeferralService, fromDay } from '../../core/next/deferral.service';
-import { FeedbackService, NOT_NOW_DAYS, type FeedbackPlace } from '../../core/next/feedback.service';
+import {
+  FeedbackService,
+  NOT_NOW_DAYS,
+  type FeedbackPlace,
+  type FeedbackWhere,
+} from '../../core/next/feedback.service';
 import { buildNextView, dayLabel, lengthLabel, MOOD_LABELS, titleLabels } from '../../core/next/next-view';
 import {
   arrangeFranchise,
@@ -202,7 +207,14 @@ export class NextPage {
       ],
     });
     // Where it stood now, before the page can change under the open menu (review of #21).
-    const where = { place, rank: this.rankOf(s) };
+    const where: FeedbackWhere = {
+      place,
+      rank: this.rankOf(s),
+      // B3.4: what the suggestion was, so the exported log can be read by kind.
+      kind: s.kind,
+      ...(s.unlockedBy ? { unlockedBy: s.unlockedBy } : {}),
+      ownSettings: this.rules.custom(),
+    };
     await sheet.present();
     const { data } = await sheet.onDidDismiss();
     this.feedbackError.set(null);
@@ -226,11 +238,7 @@ export class NextPage {
   }
 
   /** Decision Δ: asks, then marks the suggested anime Completed on AniList; the press is logged on the device. */
-  private async alreadyWatched(
-    s: Suggestion,
-    title: string,
-    where: { place: FeedbackPlace; rank: number | null },
-  ): Promise<void> {
+  private async alreadyWatched(s: Suggestion, title: string, where: FeedbackWhere): Promise<void> {
     const entry = s.entry;
     const episodes = entry.media.episodes;
     // With a known count the last episode goes with the status, as the +1 of the last episode does (review of #21).

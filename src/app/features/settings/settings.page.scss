@@ -41,3 +41,16 @@ ion-segment {
 ion-button {
   margin-top: var(--app-space-2);
 }
+
+/* Export and import (B6.1). */
+.data {
+  margin: var(--app-space-6) 0 0;
+}
+
+.picker {
+  display: none;
+}
+
+.data-message {
+  margin-top: var(--app-space-4);
+}

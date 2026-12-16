@@ -27,7 +27,8 @@ interface SavedFile {
  */
 @Injectable({ providedIn: 'root' })
 export class DeferralService {
-  private readonly file = new AccountFile<readonly Deferral[]>(inject(ListService).userId, {
+  /** Also read and written whole by an export and import (B6.1). */
+  readonly file = new AccountFile<readonly Deferral[]>(inject(ListService).userId, {
     stem: 'deferrals',
     empty: [],
     parse,

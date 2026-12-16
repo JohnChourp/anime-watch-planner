@@ -20,6 +20,7 @@ import {
   IonToolbar,
 } from '@ionic/angular';
 
+import { AppDataService, DataProblem } from '../../core/data/app-data.service';
 import { ListService } from '../../core/list/list.service';
 import { DEFAULT_RULE_SETTINGS, type RuleSettings } from '../../core/next/rule-settings';
 import {
@@ -73,6 +74,10 @@ export class SettingsPage {
   protected readonly rules = inject(RuleSettingsService);
   private readonly alerts = inject(AlertController);
   protected readonly message = signal<string | null>(null);
+  /** Export and import (B6.1). */
+  protected readonly data = inject(AppDataService);
+  protected readonly dataMessage = signal<string | null>(null);
+  protected readonly dataBusy = signal(false);
   protected readonly defaults = DEFAULT_RULE_SETTINGS;
   protected readonly gapChoices = SEQUEL_GAP_CHOICES;
   protected readonly lowScoreChoices = LOW_SCORE_CHOICES;
@@ -86,7 +91,41 @@ export class SettingsPage {
 
   ionViewWillEnter(): void {
     this.message.set(null);
+    this.dataMessage.set(null);
     this.rules.retry();
+    this.data.retry();
+  }
+
+  /** Writes the export file and opens the share sheet (B6.1). */
+  protected async exportData(): Promise<void> {
+    await this.dataJob(async () => {
+      await this.data.export();
+      return null;
+    }, 'Could not export on this device. Try again.');
+  }
+
+  /** The file the user picked: asks, then replaces what is here (B6.1, decision Α). */
+  protected async importData(picker: HTMLInputElement): Promise<void> {
+    const file = picker.files?.[0];
+    picker.value = ''; // The same file can be picked again.
+    if (!file) return;
+    const alert = await this.alerts.create({
+      header: 'Replace your data?',
+      message:
+        'Your deferrals, marks, rules and "Not for me" answers on this phone are replaced with the ones in the file. ' +
+        'What is here now is kept in a copy on this phone.',
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        { text: 'Replace', role: 'destructive' },
+      ],
+    });
+    await alert.present();
+    const { role } = await alert.onDidDismiss();
+    if (role !== 'destructive') return;
+    await this.dataJob(async () => {
+      await this.data.import(await file.text());
+      return 'Imported. What was here before is kept in a copy on this phone.';
+    }, 'The import did not finish. What was here before is kept in a copy on this phone. Try again.');
   }
 
   /** "Off", "6 months", "2 years". */
@@ -148,6 +187,19 @@ export class SettingsPage {
     const value = (this.rules.settings() ?? DEFAULT_RULE_SETTINGS)[key];
     if (typeof value === 'boolean') element.checked = value;
     else element.value = value;
+  }
+
+  private async dataJob(job: () => Promise<string | null>, failed: string): Promise<void> {
+    if (this.dataBusy()) return;
+    this.dataBusy.set(true);
+    this.dataMessage.set(null);
+    try {
+      this.dataMessage.set(await job());
+    } catch (error) {
+      this.dataMessage.set(error instanceof DataProblem ? error.message : failed);
+    } finally {
+      this.dataBusy.set(false);
+    }
   }
 
   private async persist(job: () => Promise<void>): Promise<boolean> {

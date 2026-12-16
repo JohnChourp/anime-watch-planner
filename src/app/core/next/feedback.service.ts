@@ -4,6 +4,7 @@ import { ListService } from '../list/list.service';
 
 import { AccountFile } from './account-file';
 import { fromDay } from './deferral.service';
+import type { Suggestion } from './recommend';
 import { RULESET_VERSION, type HiddenFranchise } from './rule-settings';
 
 /** Bump when the saved shape changes. */
@@ -17,8 +18,17 @@ export type FeedbackChoice = 'not-now' | 'not-interested' | 'already-watched' | 
 /** Where the suggestion was on the page: the main pick, a mood alternative, or More suggestions. */
 export type FeedbackPlace = 'main' | 'binge' | 'short' | 'new' | 'more';
 
+/** What the suggestion was when it was pressed (B3.4, decision Β1). Optional: presses saved before B6.1 have none,
+ * and an undo has none. FEEDBACK_VERSION stays 1, so files saved before them still read. */
+export interface FeedbackKind {
+  kind?: Suggestion['kind'];
+  unlockedBy?: NonNullable<Suggestion['unlockedBy']>;
+  /** The user had own values on the Rules page. */
+  ownSettings?: boolean;
+}
+
 /** One press, kept so later rule versions can be compared with what the user said (decision Ε). */
-export interface FeedbackLogEntry {
+export interface FeedbackLogEntry extends FeedbackKind {
   /** ISO time of the press. */
   at: string;
   mediaId: number;
@@ -34,13 +44,15 @@ export interface FeedbackState {
   log: readonly FeedbackLogEntry[];
 }
 
-export interface FeedbackWhere {
+export interface FeedbackWhere extends FeedbackKind {
   place: FeedbackPlace | null;
   rank: number | null;
 }
 
 const CHOICES: readonly FeedbackChoice[] = ['not-now', 'not-interested', 'already-watched', 'undo'];
 const PLACES: readonly FeedbackPlace[] = ['main', 'binge', 'short', 'new', 'more'];
+const KINDS: readonly NonNullable<FeedbackKind['kind']>[] = ['new', 'continue', 'rewatch'];
+const UNLOCKED_BY: readonly NonNullable<FeedbackKind['unlockedBy']>[] = ['deferral', 'sequel-gap'];
 const EMPTY: FeedbackState = { hidden: [], log: [] };
 
 /**
@@ -50,7 +62,8 @@ const EMPTY: FeedbackState = { hidden: [], log: [] };
  */
 @Injectable({ providedIn: 'root' })
 export class FeedbackService {
-  private readonly file = new AccountFile<FeedbackState>(inject(ListService).userId, {
+  /** Also read and written whole by an export and import (B6.1). */
+  readonly file = new AccountFile<FeedbackState>(inject(ListService).userId, {
     stem: 'feedback',
     empty: EMPTY,
     parse,
@@ -157,7 +170,13 @@ export function parse(text: string): FeedbackState {
       Number.isSafeInteger(e['rulesetVersion']);
     if (!ok) return [];
     const { at, mediaId, choice, place, rank, rulesetVersion } = e as unknown as FeedbackLogEntry;
-    return [{ at, mediaId, choice, place, rank, rulesetVersion }];
+    // B3.4: kept when well formed, so a save never drops them; a wrong one is left out, the press still counts.
+    const extra: FeedbackKind = {};
+    if (KINDS.includes(e['kind'] as Suggestion['kind'])) extra.kind = e['kind'] as Suggestion['kind'];
+    if (UNLOCKED_BY.includes(e['unlockedBy'] as never))
+      extra.unlockedBy = e['unlockedBy'] as FeedbackKind['unlockedBy'];
+    if (typeof e['ownSettings'] === 'boolean') extra.ownSettings = e['ownSettings'];
+    return [{ at, mediaId, choice, place, rank, rulesetVersion, ...extra }];
   });
   return { hidden, log };
 }

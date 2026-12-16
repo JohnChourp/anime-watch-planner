@@ -146,6 +146,7 @@ describe('recommend', () => {
     );
     const [pick] = result.ranked;
     expect(pick.kind).toBe('rewatch');
+    expect(pick.unlockedBy).toBe('sequel-gap');
     expect(pick.plan.map((p) => [p.mediaId, p.rewatch])).toEqual([
       [1, true],
       [2, false],
@@ -165,7 +166,8 @@ describe('recommend', () => {
     const off = run(seasons({ status: 'COMPLETED', score: 9, completed: [2026, 10, 1] }, { status: 'PLANNING' }), {
       sequelGapMonths: 0,
     });
-    expect(off.ranked.map((s) => [s.entry.media.id, s.kind])).toEqual([[2, 'continue']]);
+    expect(off.ranked.map((s) => [s.entry.media.id, s.kind, s.unlockedBy])).toEqual([[2, 'continue', undefined]]);
+    expect(pick.unlockedBy).toBeUndefined();
   });
 
   it('FR-3 never unlocks too soon: an unknown day counts as the last day of the month', () => {
@@ -184,7 +186,7 @@ describe('recommend', () => {
     const open = recommend(recent, now, DEFAULT_RULE_SETTINGS, [
       { mediaId: 1, notBefore: new Date(Date.UTC(2026, 0, 1)) },
     ]);
-    expect(open.ranked.map((s) => s.kind)).toEqual(['rewatch']);
+    expect(open.ranked.map((s) => [s.kind, s.unlockedBy])).toEqual([['rewatch', 'deferral']]);
   });
 
   it('FR-6: a piece missing from the list is flagged in the plan', () => {

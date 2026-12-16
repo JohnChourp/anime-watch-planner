@@ -467,7 +467,12 @@ describe('NextPage', () => {
     sheetChoice = 'not-now';
     await parts().notForMe(main, 'main');
     fixture.detectChanges();
-    expect(feedback.hide).toHaveBeenCalledWith('not-now', 1, [1], { place: 'main', rank: 1 });
+    expect(feedback.hide).toHaveBeenCalledWith('not-now', 1, [1], {
+      place: 'main',
+      rank: 1,
+      kind: 'new',
+      ownSettings: false,
+    });
     expect(page.querySelector('.main h2')?.textContent).toBe('Anime 2');
     const more = page.querySelector('[aria-label="More suggestions"]');
     expect(more?.textContent).toContain('not now until 1 Jan 2099');
@@ -499,7 +504,7 @@ describe('NextPage', () => {
     alertRole = 'confirm';
     await parts().notForMe(main, 'main');
     expect(changeProgress).toHaveBeenCalledWith(main?.entry.id, 12, 'COMPLETED');
-    expect(feedback.watched).toHaveBeenCalledWith(1, { place: 'main', rank: 1 });
+    expect(feedback.watched).toHaveBeenCalledWith(1, { place: 'main', rank: 1, kind: 'continue', ownSettings: false });
     sheetChoice = undefined;
     alertRole = 'destructive';
   });
@@ -534,7 +539,12 @@ describe('NextPage', () => {
     sheetChoice = 'not-now';
     whileSheetOpen = () => listEntries.update((all) => [...(all ?? [])]); // a refresh builds a new view
     await parts().notForMe(main, 'main');
-    expect(feedback.hide).toHaveBeenCalledWith('not-now', 1, [1], { place: 'main', rank: 1 });
+    expect(feedback.hide).toHaveBeenCalledWith('not-now', 1, [1], {
+      place: 'main',
+      rank: 1,
+      kind: 'new',
+      ownSettings: false,
+    });
     whileSheetOpen = () => undefined;
     sheetChoice = undefined;
   });

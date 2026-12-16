@@ -55,6 +55,23 @@ export class AccountFile<T> {
     if (userId !== null && this.unreadable() === userId) void this.load(userId);
   }
 
+  /** The shown account's data as its file holds it, for an export (B6.1); null until it is read, or when it cannot be. */
+  snapshot(): string | null {
+    const userId = this.userId();
+    if (userId === null || this.loadedFor() !== userId || this.unreadable() === userId) return null;
+    return this.format.serialize(this.saved());
+  }
+
+  /**
+   * Checks a file's text from an import (B6.1) and returns the write that puts it in place of the saved data. It
+   * throws at once on a file that is not of this shape or version, so an import can check every file before it
+   * writes any.
+   */
+  check(text: string): () => Promise<void> {
+    const value = this.format.parse(text);
+    return () => this.write(() => value);
+  }
+
   write(change: (saved: T) => T): Promise<void> {
     const job = this.writes.then(() => this.writeNow(change));
     this.writes = job.catch(() => undefined);
