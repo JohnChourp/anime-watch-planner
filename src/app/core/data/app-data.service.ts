@@ -13,6 +13,8 @@ import { RuleSettingsService } from '../next/rule-settings.service';
 /** Bump when the export file's shape changes; an older app refuses a newer file. */
 export const EXPORT_VERSION = 1;
 const APP = 'anime-watch-planner';
+/** App-private files with no cloud backup, where the account files live. */
+const DIR = Directory.LibraryNoCloud;
 
 /** The four files of an account, in the order an import writes them (B6.1). */
 const KEYS = ['deferrals', 'content-marks', 'rule-settings', 'feedback'] as const;
@@ -34,11 +36,13 @@ export interface ExportFile {
 export class DataProblem extends Error {}
 
 const NOT_SIGNED_IN = 'Load your list on the List page first: your data is saved with your AniList account.';
-const NOT_READY = 'Some of your data on this phone could not be read yet, so nothing was changed. Try again.';
+const NOT_READY =
+  'Some of your data on this phone could not be read, so nothing was changed. Open this page again to try again.';
 const NOT_OURS = 'This is not a file exported by Anime Planner. Nothing was changed.';
 const NEWER = 'This file is from a newer version of the app. Update the app, then try again. Nothing was changed.';
 const OTHER_ACCOUNT = 'This file is from another AniList account. Nothing was changed.';
 const NOT_SAVED = 'Could not save on this phone, so nothing was changed. Try again.';
+const ROLLED_BACK = 'The import did not finish, so your data was put back as it was. Try again.';
 const DAMAGED = 'Part of this file could not be read: it may be damaged. Nothing was changed.';
 
 /**
@@ -60,6 +64,11 @@ export class AppDataService {
   /** Reads again any file that could not be read (the page calls it each time it opens). */
   retry(): void {
     for (const key of KEYS) this.files[key].retry();
+  }
+
+  /** Waits until every file of the shown account has been read, or found unreadable (review 1 of #27). */
+  private async whenRead(): Promise<void> {
+    await Promise.all(KEYS.map((key) => this.files[key].ready()));
   }
 
   /** The export file's text; throws a DataProblem while a file is not read. */
@@ -89,6 +98,7 @@ export class AppDataService {
 
   /** Writes the export file and opens the share sheet; in a browser it downloads the file. */
   async export(now = new Date()): Promise<void> {
+    await this.whenRead();
     const text = this.exportText(now);
     const name = this.fileName(now);
     if (!Capacitor.isNativePlatform()) {
@@ -111,7 +121,8 @@ export class AppDataService {
 
   /**
    * Checks the whole file before it writes anything, keeps what is here now in a copy on the phone
-   * (`before-import-<userId>-<time>.json`, in the export file's shape), then puts each file in place.
+   * (`before-import-<userId>-<time>.json`, in the export file's shape; only the newest is kept), then puts each file
+   * in place. If a write fails, the files already written are put back from that copy (review 1 of #27).
    */
   async import(text: string, now = new Date()): Promise<void> {
     const userId = this.list.userId();
@@ -125,19 +136,48 @@ export class AppDataService {
         throw new DataProblem(DAMAGED);
       }
     });
+    await this.whenRead();
     const before = this.exportText(now);
+    const copy = `before-import-${userId}-${now.getTime()}.json`;
     try {
-      await Filesystem.writeFile({
-        path: `before-import-${userId}-${now.getTime()}.json`,
-        directory: Directory.LibraryNoCloud,
-        encoding: Encoding.UTF8,
-        data: before,
-      });
+      await Filesystem.writeFile({ path: copy, directory: DIR, encoding: Encoding.UTF8, data: before });
     } catch {
       throw new DataProblem(NOT_SAVED);
     }
-    // A write that fails here throws as it is: the page says that the copy holds what was here before.
-    for (const write of writes) await write();
+    await this.dropOlderCopies(userId, copy);
+    const undo = KEYS.map((key) =>
+      this.files[key].check(JSON.stringify((JSON.parse(before) as ExportFile).files[key])),
+    );
+    let written = 0;
+    try {
+      for (const write of writes) {
+        await write();
+        written++;
+      }
+    } catch (error) {
+      try {
+        for (const put of undo.slice(0, written + 1)) await put();
+      } catch {
+        // Not all could be put back: the page says that the copy holds what was here before.
+        throw error;
+      }
+      throw new DataProblem(ROLLED_BACK);
+    }
+  }
+
+  /** Each import keeps only its own copy: older ones of the account are deleted, best effort. */
+  private async dropOlderCopies(userId: number, keep: string): Promise<void> {
+    try {
+      const { files } = await Filesystem.readdir({ path: '', directory: DIR });
+      const prefix = `before-import-${userId}-`;
+      for (const { name } of files) {
+        if (name.startsWith(prefix) && name.endsWith('.json') && name !== keep) {
+          await Filesystem.deleteFile({ path: name, directory: DIR });
+        }
+      }
+    } catch {
+      // An old copy left behind does no harm.
+    }
   }
 }
 
@@ -170,5 +210,6 @@ function download(name: string, text: string): void {
   link.href = url;
   link.download = name;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url));
+  // Some browsers start the download later: the address stays valid a while (review 1 of #27).
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }

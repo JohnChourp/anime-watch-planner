@@ -15,7 +15,7 @@ import { AppDataService, DataProblem, EXPORT_VERSION, readExportFile } from './a
 vi.mock('@capacitor/filesystem', () => ({
   Directory: { LibraryNoCloud: 'LIBRARY_NO_CLOUD', Cache: 'CACHE' },
   Encoding: { UTF8: 'utf8' },
-  Filesystem: { readdir: vi.fn(), readFile: vi.fn(), writeFile: vi.fn(), rename: vi.fn() },
+  Filesystem: { readdir: vi.fn(), readFile: vi.fn(), writeFile: vi.fn(), rename: vi.fn(), deleteFile: vi.fn() },
 }));
 vi.mock('@capacitor/share', () => ({ Share: { share: vi.fn() } }));
 
@@ -87,6 +87,9 @@ describe('AppDataService (B6.1)', () => {
       disk.set(to, disk.get(from) as string);
       disk.delete(from);
     });
+    fs.deleteFile.mockImplementation(async ({ path }) => {
+      disk.delete(path);
+    });
     share.share.mockResolvedValue({});
   });
 
@@ -121,6 +124,47 @@ describe('AppDataService (B6.1)', () => {
       title: 'anime-planner-2026-12-16.json',
       files: ['file:///anime-planner-2026-12-16.json'],
     });
+  });
+
+  it('waits for the files to be read before an export (review 1 of #27)', async () => {
+    TestBed.configureTestingModule({});
+    TestBed.overrideProvider(ListService, { useValue: { userId: signal(7) } });
+    const service = TestBed.inject(AppDataService);
+    await service.export(now);
+    const sent = JSON.parse(disk.get('anime-planner-2026-12-16.json') as string);
+    expect(sent.files.deferrals).toEqual(SAVED['deferrals-7.json']);
+  });
+
+  it('puts back what an import already wrote when a later write fails (review 1 of #27)', async () => {
+    const service = await setup();
+    const file = exported(service);
+    file.files.deferrals = { version: 1, deferrals: [] };
+    file.files['content-marks'] = { version: 1, marks: [] };
+    const write = fs.writeFile.getMockImplementation();
+    fs.writeFile.mockImplementation(async (options) => {
+      if (options.path === 'rule-settings-7.json.tmp' && !disk.has('failed-once')) {
+        disk.set('failed-once', '');
+        throw new Error('disk full');
+      }
+      return write!(options);
+    });
+    await expect(service.import(JSON.stringify(file), now)).rejects.toThrow(/put back as it was/);
+    expect(JSON.parse(disk.get('deferrals-7.json') as string)).toEqual(SAVED['deferrals-7.json']);
+    expect(JSON.parse(disk.get('content-marks-7.json') as string)).toEqual(SAVED['content-marks-7.json']);
+    expect(
+      TestBed.inject(DeferralService)
+        .deferrals()
+        ?.map((d) => d.mediaId),
+    ).toEqual([2]);
+  });
+
+  it('keeps only the newest copy of an account before an import (review 1 of #27)', async () => {
+    disk.set('before-import-7-1.json', '{}');
+    disk.set('before-import-8-1.json', '{}');
+    const service = await setup();
+    await service.import(service.exportText(now), now);
+    const copies = [...disk.keys()].filter((name) => name.startsWith('before-import-'));
+    expect(copies.sort()).toEqual([`before-import-7-${now.getTime()}.json`, 'before-import-8-1.json']);
   });
 
   it('refuses to export while a file cannot be read', async () => {

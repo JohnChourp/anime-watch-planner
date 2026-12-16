@@ -184,14 +184,8 @@
     <ion-button expand="block" fill="outline" [disabled]="dataBusy()" (click)="picker.click()">
       Import from a file
     </ion-button>
-    <input
-      #picker
-      class="picker"
-      type="file"
-      accept="application/json,.json"
-      aria-label="Import file"
-      (change)="importData(picker)"
-    />
+    <!-- No accept filter: Android greys out a file saved as another type; the app checks the file itself. -->
+    <input #picker class="picker" type="file" aria-label="Import file" (change)="importData(picker)" />
     @if (dataMessage(); as m) {
     <p class="hint data-message" role="status">{{ m }}</p>
     } } @else {
