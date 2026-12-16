@@ -191,7 +191,7 @@ describe('SettingsPage', () => {
     await parts.exportData();
     expect(data.export).toHaveBeenCalledOnce();
 
-    const picker = { files: [{ text: async () => '{"app":"anime-watch-planner"}' }], value: 'x' };
+    const picker = { files: [{ size: 40, text: async () => '{"app":"anime-watch-planner"}' }], value: 'x' };
     alertRole = 'cancel';
     await parts.importData(picker as unknown as HTMLInputElement);
     expect(data.import).not.toHaveBeenCalled();
@@ -209,6 +209,12 @@ describe('SettingsPage', () => {
     await parts.importData({ ...picker } as unknown as HTMLInputElement);
     fixture.detectChanges();
     expect(text()).toContain('another AniList account');
+
+    const big = { files: [{ size: 50 * 1024 * 1024, text: vi.fn() }], value: 'x' };
+    await parts.importData(big as unknown as HTMLInputElement);
+    fixture.detectChanges();
+    expect(big.files[0].text).not.toHaveBeenCalled();
+    expect(text()).toContain('not a file exported by Anime Planner');
 
     data.export.mockRejectedValueOnce(new Error('disk full'));
     await parts.exportData();

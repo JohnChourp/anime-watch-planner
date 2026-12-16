@@ -10,7 +10,14 @@ import { DeferralService } from '../next/deferral.service';
 import { FeedbackService } from '../next/feedback.service';
 import { RuleSettingsService } from '../next/rule-settings.service';
 
-import { AppDataService, DataProblem, EXPORT_VERSION, readExportFile } from './app-data.service';
+import {
+  AppDataService,
+  DataProblem,
+  EXPORT_VERSION,
+  MAX_IMPORT_BYTES,
+  checkImportSize,
+  readExportFile,
+} from './app-data.service';
 
 vi.mock('@capacitor/filesystem', () => ({
   Directory: { LibraryNoCloud: 'LIBRARY_NO_CLOUD', Cache: 'CACHE' },
@@ -227,6 +234,12 @@ describe('AppDataService (B6.1)', () => {
       await expect(attempt).rejects.toThrow(message);
     }
     expect(disk).toEqual(before);
+  });
+
+  it('refuses a file too big to be an export (review 3 of #27)', () => {
+    expect(() => checkImportSize(MAX_IMPORT_BYTES + 1)).toThrow(/not a file exported/);
+    expect(() => checkImportSize(MAX_IMPORT_BYTES)).not.toThrow();
+    expect(() => readExportFile(' '.repeat(MAX_IMPORT_BYTES + 1))).toThrow(DataProblem);
   });
 
   it('checks the export file shape on its own', () => {

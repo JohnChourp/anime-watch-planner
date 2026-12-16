@@ -12,6 +12,8 @@ import { RuleSettingsService } from '../next/rule-settings.service';
 
 /** Bump when the export file's shape changes; an older app refuses a newer file. */
 export const EXPORT_VERSION = 1;
+/** A real export is well under 1 MB (at most 1000 log presses): a bigger file is refused unread (review 3 of #27). */
+export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 const APP = 'anime-watch-planner';
 /** App-private files with no cloud backup, where the account files live. */
 const DIR = Directory.LibraryNoCloud;
@@ -184,8 +186,14 @@ export class AppDataService {
   }
 }
 
+/** Refuses a file too big to be an export before it is read, so a video picked by mistake is never loaded. */
+export function checkImportSize(bytes: number): void {
+  if (bytes > MAX_IMPORT_BYTES) throw new DataProblem(NOT_OURS);
+}
+
 /** The export file of this app and version, with all four files; else a DataProblem. */
 export function readExportFile(text: string): ExportFile {
+  checkImportSize(text.length);
   let value: Partial<ExportFile> | null;
   try {
     value = JSON.parse(text) as Partial<ExportFile> | null;

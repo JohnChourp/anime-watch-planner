@@ -20,7 +20,7 @@ import {
   IonToolbar,
 } from '@ionic/angular';
 
-import { AppDataService, DataProblem } from '../../core/data/app-data.service';
+import { AppDataService, DataProblem, checkImportSize } from '../../core/data/app-data.service';
 import { ListService } from '../../core/list/list.service';
 import { DEFAULT_RULE_SETTINGS, type RuleSettings } from '../../core/next/rule-settings';
 import {
@@ -109,6 +109,13 @@ export class SettingsPage {
     const file = picker.files?.[0];
     picker.value = ''; // The same file can be picked again.
     if (!file) return;
+    this.dataMessage.set(null);
+    try {
+      checkImportSize(file.size); // Before anything reads it (review 3 of #27).
+    } catch (error) {
+      this.dataMessage.set((error as Error).message);
+      return;
+    }
     const alert = await this.alerts.create({
       header: 'Replace your data?',
       message:
