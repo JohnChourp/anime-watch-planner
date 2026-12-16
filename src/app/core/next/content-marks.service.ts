@@ -25,7 +25,8 @@ interface SavedFile {
  */
 @Injectable({ providedIn: 'root' })
 export class ContentMarksService {
-  private readonly file = new AccountFile<ContentMarks>(inject(ListService).userId, {
+  /** Also read and written whole by an export and import (B6.1). */
+  readonly file = new AccountFile<ContentMarks>(inject(ListService).userId, {
     stem: 'content-marks',
     empty: new Map(),
     parse: parseMarks,

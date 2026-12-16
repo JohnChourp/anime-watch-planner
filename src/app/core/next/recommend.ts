@@ -59,6 +59,9 @@ export interface Suggestion {
   nextPart: Pick<Suggestion, 'episodes' | 'episodesKnown' | 'minutes'>;
   /** FB-1: the user said "Not now" until this day; such a suggestion is only in `notNow`. */
   notNowUntil?: Date;
+  /** What let the franchise be suggested again (B3.4): a deferral whose day has come (DF-1), else, for a rewatch,
+   * the gap after the last finished piece (FR-3). Absent when neither held it. The feedback log keeps it. */
+  unlockedBy?: 'deferral' | 'sequel-gap';
 }
 
 export interface WaitingItem {
@@ -258,6 +261,7 @@ export function recommend(
             ? 'continue'
             : 'rewatch';
       const plan = planFor(franchise, start, kind, settings, episodesOf, available);
+      const unlockedBy = deferral ? 'deferral' : kind === 'rewatch' ? 'sequel-gap' : undefined;
       const fit = tasteFit(entry.media, taste);
       const average = entry.media.averageScore ?? null;
       const share = average === null || !taste.scored ? 0 : AVERAGE_SCORE_SHARE[settings.averageScoreWeight];
@@ -267,6 +271,7 @@ export function recommend(
         entry,
         franchiseKey,
         kind,
+        ...(unlockedBy ? { unlockedBy } : {}),
         plan,
         ...totals(plan, entries),
         franchiseScore: watched.length ? franchiseScore : 0,

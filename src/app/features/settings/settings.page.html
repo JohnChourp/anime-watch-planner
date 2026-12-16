@@ -168,7 +168,35 @@
     <ion-button expand="block" fill="outline" [disabled]="!rules.custom()" (click)="resetAll()">
       Back to defaults
     </ion-button>
-    } @else {
+
+    <ion-list lines="none" class="data" aria-label="Data on this phone">
+      <ion-list-header><h2>Data on this phone</h2></ion-list-header>
+      <ion-item>
+        <ion-label class="ion-text-wrap">
+          <ion-note
+            >Your deferrals, marks, rules and "Not for me" answers are kept only on this phone. Export them to a file to
+            keep a copy, or to move them to a new phone.</ion-note
+          >
+        </ion-label>
+      </ion-item>
+    </ion-list>
+    <ion-button expand="block" [disabled]="dataBusy()" (click)="exportData()">Export to a file</ion-button>
+    <ion-button expand="block" fill="outline" [disabled]="dataBusy()" (click)="picker.click()">
+      Import from a file
+    </ion-button>
+    <!-- No image or video type, so iOS offers no camera (the app has no camera permission); Android still takes a
+      file that mail or a cloud app saved as text or a plain file. The app checks the file itself. -->
+    <input
+      #picker
+      class="picker"
+      type="file"
+      accept=".json,application/json,text/plain,application/octet-stream"
+      aria-label="Import file"
+      (change)="importData(picker)"
+    />
+    @if (dataMessage(); as m) {
+    <p class="hint data-message" role="status">{{ m }}</p>
+    } } @else {
     <p class="hint">Reading your rules…</p>
     }
   </section>

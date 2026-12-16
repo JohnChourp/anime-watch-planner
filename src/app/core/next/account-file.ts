@@ -25,6 +25,7 @@ export class AccountFile<T> {
   private readonly saved: WritableSignal<T>;
   private readonly unreadable = signal<number | null>(null);
   private loading: number | null = null;
+  private loadJob: Promise<void> = Promise.resolve();
   private writes: Promise<void> = Promise.resolve();
 
   /** The shown account's data; null until it is read, so nothing saved ever shows late. */
@@ -45,14 +46,38 @@ export class AccountFile<T> {
     this.readFailed = computed(() => userId() !== null && this.unreadable() === userId());
     effect(() => {
       const userId = this.userId();
-      if (userId !== null && userId !== untracked(this.loadedFor)) void this.load(userId);
+      if (userId !== null && userId !== untracked(this.loadedFor)) void this.startLoad(userId);
     });
   }
 
   /** Reads an unreadable file again. */
   retry(): void {
     const userId = this.userId();
-    if (userId !== null && this.unreadable() === userId) void this.load(userId);
+    if (userId !== null && this.unreadable() === userId) void this.startLoad(userId);
+  }
+
+  /** Settles once the shown account's file has been read, or found unreadable (an export waits for it, B6.1). */
+  ready(): Promise<void> {
+    const userId = this.userId();
+    if (userId === null || this.loadedFor() === userId) return Promise.resolve();
+    return this.startLoad(userId);
+  }
+
+  /** The shown account's data as its file holds it, for an export (B6.1); null until it is read, or when it cannot be. */
+  snapshot(): string | null {
+    const userId = this.userId();
+    if (userId === null || this.loadedFor() !== userId || this.unreadable() === userId) return null;
+    return this.format.serialize(this.saved());
+  }
+
+  /**
+   * Checks a file's text from an import (B6.1) and returns the write that puts it in place of the saved data. It
+   * throws at once on a file that is not of this shape or version, so an import can check every file before it
+   * writes any.
+   */
+  check(text: string): () => Promise<void> {
+    const value = this.format.parse(text);
+    return () => this.write(() => value);
   }
 
   write(change: (saved: T) => T): Promise<void> {
@@ -63,6 +88,11 @@ export class AccountFile<T> {
 
   private fileFor(userId: number): string {
     return `${this.format.stem}-${userId}.json`;
+  }
+
+  private startLoad(userId: number): Promise<void> {
+    if (this.loading !== userId) this.loadJob = this.load(userId);
+    return this.loadJob;
   }
 
   private async load(userId: number): Promise<void> {

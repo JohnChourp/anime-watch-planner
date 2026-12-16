@@ -107,6 +107,31 @@ describe('FeedbackService', () => {
     expect(() => parse(JSON.stringify({ version: FEEDBACK_VERSION, hidden: {} }))).toThrow();
   });
 
+  it('logs what the suggestion was, and keeps it through a read and a save, but an older press reads as before (B3.4)', async () => {
+    hasFile();
+    const service = setup(7);
+    await settle();
+    const where = { place: 'main' as const, rank: 1, kind: 'rewatch' as const, unlockedBy: 'deferral' as const };
+    await service.hide('not-now', 2, [2], { ...where, ownSettings: true }, now);
+    const saved = written();
+    expect(saved.version).toBe(1);
+    expect(saved.log[0]).toMatchObject({ kind: 'rewatch', unlockedBy: 'deferral', ownSettings: true });
+    const old = {
+      at: now.toISOString(),
+      mediaId: 5,
+      choice: 'not-interested',
+      place: 'more',
+      rank: 4,
+      rulesetVersion: 5,
+    };
+    const wrong = { ...old, mediaId: 6, kind: 'sequel', unlockedBy: 'luck', ownSettings: 'yes' };
+    const read = parse(JSON.stringify({ ...saved, log: [...saved.log, old, wrong] }));
+    expect(read.log[0]).toMatchObject({ kind: 'rewatch', unlockedBy: 'deferral', ownSettings: true });
+    expect(read.log[1]).toEqual(old);
+    expect(read.log[2]).toEqual({ ...old, mediaId: 6 });
+    expect(JSON.parse(serialize(read)).log[0]).toMatchObject({ kind: 'rewatch', unlockedBy: 'deferral' });
+  });
+
   it('keeps only the newest presses', async () => {
     const log = Array.from({ length: FEEDBACK_LOG_LIMIT }, (_, i) => ({
       at: now.toISOString(),

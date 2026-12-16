@@ -23,7 +23,8 @@ const SWITCHES = ['backlogIsPlanning', 'wholeFranchise', 'skipRecaps', 'waitForR
  */
 @Injectable({ providedIn: 'root' })
 export class RuleSettingsService {
-  private readonly file = new AccountFile<Readonly<RuleSettings>>(inject(ListService).userId, {
+  /** Also read and written whole by an export and import (B6.1). */
+  readonly file = new AccountFile<Readonly<RuleSettings>>(inject(ListService).userId, {
     stem: 'rule-settings',
     empty: DEFAULT_RULE_SETTINGS,
     parse: parseSettings,

@@ -3,6 +3,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AlertController } from '@ionic/angular';
 
+import { AppDataService, DataProblem } from '../../core/data/app-data.service';
 import { ListService } from '../../core/list/list.service';
 import { DEFAULT_RULE_SETTINGS, type RuleSettings } from '../../core/next/rule-settings';
 import { RuleSettingsService } from '../../core/next/rule-settings.service';
@@ -16,6 +17,8 @@ interface PageParts {
   setNumber(key: string, value: unknown, control?: EventTarget | null): Promise<void>;
   setWeight(value: unknown, control?: EventTarget | null): Promise<void>;
   resetAll(): Promise<void>;
+  exportData(): Promise<void>;
+  importData(picker: HTMLInputElement): Promise<void>;
 }
 
 let fixture: ComponentFixture<SettingsPage>;
@@ -36,6 +39,12 @@ function render(entries: unknown[] | null = []) {
   TestBed.configureTestingModule({ providers: [provideRouter([])] });
   TestBed.overrideProvider(ListService, { useValue: { entries: signal(entries) } });
   TestBed.overrideProvider(RuleSettingsService, { useValue: rules });
+  const data = {
+    retry: vi.fn(),
+    export: vi.fn(async () => undefined),
+    import: vi.fn(async (_text: string) => undefined),
+  };
+  TestBed.overrideProvider(AppDataService, { useValue: data });
   TestBed.overrideProvider(AlertController, {
     useValue: {
       create: async () => ({ present: async () => undefined, onDidDismiss: async () => ({ role: alertRole }) }),
@@ -46,6 +55,7 @@ function render(entries: unknown[] | null = []) {
   return {
     page: fixture.nativeElement as HTMLElement,
     rules,
+    data,
     parts: fixture.componentInstance as unknown as PageParts,
   };
 }
@@ -169,5 +179,46 @@ describe('SettingsPage', () => {
       '2 years',
       '3 years',
     ]);
+  });
+
+  it('exports and imports the data on this phone, asking before an import replaces it (B6.1)', async () => {
+    const { page, data, parts } = render();
+    const text = () => fixture.nativeElement.textContent as string;
+    expect(page.textContent).toContain('Data on this phone');
+    expect(page.textContent).toContain('Export to a file');
+    expect(page.textContent).toContain('Import from a file');
+
+    await parts.exportData();
+    expect(data.export).toHaveBeenCalledOnce();
+
+    const picker = { files: [{ size: 40, text: async () => '{"app":"anime-watch-planner"}' }], value: 'x' };
+    alertRole = 'cancel';
+    await parts.importData(picker as unknown as HTMLInputElement);
+    expect(data.import).not.toHaveBeenCalled();
+    expect(picker.value).toBe('');
+
+    alertRole = 'destructive';
+    await parts.importData({ ...picker } as unknown as HTMLInputElement);
+    expect(data.import).toHaveBeenCalledWith('{"app":"anime-watch-planner"}');
+    fixture.detectChanges();
+    expect(text()).toContain('Imported. What was here before is kept in a copy on this phone.');
+
+    data.import.mockRejectedValueOnce(
+      new DataProblem('This file is from another AniList account. Nothing was changed.'),
+    );
+    await parts.importData({ ...picker } as unknown as HTMLInputElement);
+    fixture.detectChanges();
+    expect(text()).toContain('another AniList account');
+
+    const big = { files: [{ size: 50 * 1024 * 1024, text: vi.fn() }], value: 'x' };
+    await parts.importData(big as unknown as HTMLInputElement);
+    fixture.detectChanges();
+    expect(big.files[0].text).not.toHaveBeenCalled();
+    expect(text()).toContain('not a file exported by Anime Planner');
+
+    data.export.mockRejectedValueOnce(new Error('disk full'));
+    await parts.exportData();
+    fixture.detectChanges();
+    expect(text()).toContain('Could not export on this device. Try again.');
   });
 });
