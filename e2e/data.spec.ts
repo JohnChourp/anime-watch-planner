@@ -126,6 +126,7 @@ test('deletes the data on this phone, signs out, and starts empty after the next
   const question = page.getByRole('alertdialog');
   await remove.click();
   await expect(question).toContainText('every AniList account used on this phone');
+  await expect(question).toContainText("AniList's sign-in page may still remember you");
   await question.getByRole('button', { name: 'Cancel' }).click();
   await expect(question).toBeHidden();
   await remove.click();

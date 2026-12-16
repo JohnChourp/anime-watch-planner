@@ -154,7 +154,8 @@ export class SettingsPage {
         message:
           'This signs you out and deletes the saved list, deferrals, marks, rules and "Not for me" answers of every ' +
           'AniList account used on this phone, with their copies. It cannot be undone: export first to keep them. ' +
-          'Your list on AniList and files you sent elsewhere stay. Cover images may stay in the app for a while.',
+          'Your list on AniList and files you sent elsewhere stay. Cover images may stay for a while, and ' +
+          "AniList's sign-in page may still remember you.",
         backdropDismiss: false,
         buttons: [
           { text: 'Cancel', role: 'cancel' },
