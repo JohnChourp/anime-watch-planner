@@ -10,7 +10,7 @@ import { ListService } from '../../core/list/list.service';
 import { ContentMarksService } from '../../core/next/content-marks.service';
 import { rel, testEntry } from '../../core/next/test-entries';
 
-import { HomePage, PRIVACY_URL, updatedLabel } from './home.page';
+import { ANILIST_CREDIT, HomePage, PRIVACY_URL, updatedLabel } from './home.page';
 
 /** The user's content marks (task 5.9) the List page reads; empty unless a test sets some. */
 const marks = signal<ReadonlyMap<number, string> | null>(new Map());
@@ -61,9 +61,9 @@ describe('HomePage list summary', () => {
   });
 });
 
-describe('HomePage privacy policy (6.1)', () => {
+describe('HomePage privacy policy (6.1) and AniList credit (6.3)', () => {
   for (const status of ['signedOut', 'signedIn']) {
-    it(`links to the policy, outside the app, when ${status}`, () => {
+    it(`links to the policy, outside the app, and credits AniList once, when ${status}`, () => {
       const auth = {
         status: signal(status),
         viewer: signal(null),
@@ -82,6 +82,8 @@ describe('HomePage privacy policy (6.1)', () => {
       expect(links[0].textContent?.trim()).toBe('Privacy policy');
       expect(links[0].href).toBe(PRIVACY_URL);
       expect(links[0].target).toBe('_blank');
+      const credits = (fixture.nativeElement as HTMLElement).querySelectorAll('.credit');
+      expect([...credits].map((p) => p.textContent)).toEqual([ANILIST_CREDIT]);
     });
   }
 });

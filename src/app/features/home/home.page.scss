@@ -5,7 +5,8 @@
   justify-content: center;
   gap: var(--app-space-2);
   min-height: 70%;
-  padding: var(--app-space-6);
+  // The last line stays above the phone's gesture bar or buttons, as on the Rules page.
+  padding: var(--app-space-6) var(--app-space-6) calc(var(--app-space-6) + var(--ion-safe-area-bottom, 0px));
   text-align: center;
   animation: app-fade-up var(--app-motion-medium) var(--app-ease) both;
 
@@ -23,6 +24,12 @@
 
   .message {
     color: var(--ion-color-danger);
+  }
+
+  // The credit to AniList (6.3), the last line of the page.
+  .credit {
+    max-width: 22rem;
+    font-size: var(--app-font-caption);
   }
 }
 
