@@ -43,6 +43,7 @@ npx cap run ios        # or: npx cap run android
   and never bulk-copies AniList's database.
 - **Your extras stay on your phone:** deferrals, suggestion rules and preferences are kept on the device.
   There is no app server and no copy of your list anywhere else.
+  See the [privacy policy](PRIVACY.md).
 - **Built with care:** simplicity, good UI, good design and smooth animations.
 
 ## Credits

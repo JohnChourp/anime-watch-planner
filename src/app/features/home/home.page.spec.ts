@@ -10,7 +10,7 @@ import { ListService } from '../../core/list/list.service';
 import { ContentMarksService } from '../../core/next/content-marks.service';
 import { rel, testEntry } from '../../core/next/test-entries';
 
-import { HomePage, updatedLabel } from './home.page';
+import { HomePage, PRIVACY_URL, updatedLabel } from './home.page';
 
 /** The user's content marks (task 5.9) the List page reads; empty unless a test sets some. */
 const marks = signal<ReadonlyMap<number, string> | null>(new Map());
@@ -59,6 +59,31 @@ describe('HomePage list summary', () => {
       '3 anime · updated today',
     );
   });
+});
+
+describe('HomePage privacy policy (6.1)', () => {
+  for (const status of ['signedOut', 'signedIn']) {
+    it(`links to the policy, outside the app, when ${status}`, () => {
+      const auth = {
+        status: signal(status),
+        viewer: signal(null),
+        message: signal(null),
+        sessionId: signal(undefined),
+        accessToken: () => null,
+        loadViewer: async () => undefined,
+      };
+      TestBed.configureTestingModule({ providers: [provideRouter([])] });
+      TestBed.overrideProvider(AuthService, { useValue: auth });
+      TestBed.overrideProvider(ContentMarksService, { useValue: { marks } });
+      const fixture = TestBed.createComponent(HomePage);
+      fixture.detectChanges();
+      const links = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('a.privacy');
+      expect(links.length).toBe(1);
+      expect(links[0].textContent?.trim()).toBe('Privacy policy');
+      expect(links[0].href).toBe(PRIVACY_URL);
+      expect(links[0].target).toBe('_blank');
+    });
+  }
 });
 
 describe('HomePage sign out (G4)', () => {
