@@ -79,9 +79,12 @@ const MAX_CHUNKS = 20;
 /** A pause between chunks, so a big list does not trip AniList's burst limiter. */
 const CHUNK_PAUSE_MS = 1500;
 
-/** The anime fields the list and the search ask for (decided 2026-11-25: list fields only). */
+/**
+ * The anime fields the list and the search ask for (decided 2026-11-25: list fields only). `isAdult`: AniList sends
+ * adult titles inside a user's list (measured 2026-12-17), and the app shows them nowhere (6.4 Γ).
+ */
 const MEDIA_FIELDS = `
-    id format episodes status season seasonYear
+    id isAdult format episodes status season seasonYear
     title { romaji english }
     coverImage { large }
     nextAiringEpisode { episode airingAt }`;
@@ -95,7 +98,7 @@ const RELATION_FIELDS = `
     relations {
       edges {
         relationType(version: 2)
-        node { id type format status episodes title { romaji english } startDate { year month day } }
+        node { id type isAdult format status episodes title { romaji english } startDate { year month day } }
       }
     }`;
 
@@ -159,6 +162,7 @@ interface RawEntry {
   score: number | null;
   media: {
     id: number;
+    isAdult?: boolean | null;
     format: string | null;
     episodes: number | null;
     status: string | null;
@@ -181,6 +185,7 @@ interface RawRelation {
   node: {
     id: number;
     type: string | null;
+    isAdult?: boolean | null;
     format: string | null;
     status: string | null;
     episodes: number | null;
@@ -453,9 +458,10 @@ async function post<T>(
   return body.data;
 }
 
+/** An entry of an adult title is dropped as if it were not in the list (6.4 Γ): no screen shows it. */
 function toEntry(raw: RawEntry): ListEntry | null {
   const media = raw.media;
-  if (!media) {
+  if (!media || media.isAdult === true) {
     return null;
   }
   return {
@@ -492,12 +498,12 @@ function finiteOrNull(value: number | null | undefined): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-/** Only anime: the app plans what to watch, so manga and novels never join a franchise group. */
+/** Only anime: the app plans what to watch, so manga and novels never join a franchise group. Adult titles neither (6.4 Γ). */
 function toRelations(edges: (RawRelation | null)[] | null | undefined): Relation[] {
   const relations: Relation[] = [];
   for (const edge of edges ?? []) {
     const node = edge?.node;
-    if (!node || node.type !== 'ANIME' || !edge.relationType) continue;
+    if (!node || node.type !== 'ANIME' || node.isAdult === true || !edge.relationType) continue;
     relations.push({
       type: edge.relationType,
       media: {

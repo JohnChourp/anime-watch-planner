@@ -160,6 +160,37 @@ describe('fetchList', () => {
     expect(entry.media.duration).toBeNull();
   });
 
+  it('leaves out adult titles, as entries and as related anime, and asks AniList which ones they are (6.4 Γ)', async () => {
+    const adult = { ...raw(2), media: { ...raw(2).media, isAdult: true } };
+    const related = (id: number, isAdult: boolean) => ({
+      relationType: 'SEQUEL',
+      node: {
+        id,
+        type: 'ANIME',
+        isAdult,
+        format: 'TV',
+        status: 'FINISHED',
+        episodes: 12,
+        title: { romaji: 'R', english: null },
+        startDate: null,
+      },
+    });
+    const kept = {
+      ...raw(1),
+      media: { ...raw(1).media, isAdult: false, relations: { edges: [related(20, true), related(21, false)] } },
+    };
+    const { fn } = fakeFetch([{ status: 200, body: page([kept, adult]) }]);
+    let sent = '';
+    const entries = await fetchList('tok', 7, ((url: string, init: RequestInit) => {
+      sent = (JSON.parse(String(init.body)) as { query: string }).query;
+      return fn(url, init);
+    }) as unknown as typeof fetch);
+    expect(entries.map((e) => e.id)).toEqual([1]);
+    expect(entries[0].media.relations?.map((r) => r.media.id)).toEqual([21]);
+    expect(sent).toMatch(/media \{\s+id isAdult/);
+    expect(sent).toMatch(/node \{ id type isAdult/);
+  });
+
   it('asks for relations with the version that names every relation type', async () => {
     let query = '';
     const fn = (async (_url: string, init: RequestInit) => {
@@ -286,6 +317,12 @@ describe('fetchChanges', () => {
 
   it('skips a changed entry whose media AniList no longer returns', async () => {
     const { fn } = pagesFetch([changesPage([{ ...raw(1, 300), media: null }, raw(2, 300)])]);
+    expect((await fetchChanges('tok', 7, 200, fn, 0))?.map((e) => e.id)).toEqual([2]);
+  });
+
+  it('leaves out a changed adult title (6.4 Γ)', async () => {
+    const adult = { ...raw(1, 300), media: { ...raw(1, 300).media, isAdult: true } };
+    const { fn } = pagesFetch([changesPage([adult, raw(2, 300)])]);
     expect((await fetchChanges('tok', 7, 200, fn, 0))?.map((e) => e.id)).toEqual([2]);
   });
 
