@@ -6,8 +6,9 @@ import { LIST_STATUSES, type ListEntry } from './anilist-list';
 /**
  * Bump when the saved shape changes: an old file is then ignored and the list is fetched again.
  * 2: relations (4.3). 3: genres, tags, averageScore and duration for the suggestion rules (Phase 5).
+ * 4: adult titles left out, of the list and of its relations (6.4 Γ, 2026-12-17).
  */
-export const CACHE_VERSION = 3;
+export const CACHE_VERSION = 4;
 
 export interface CachedList {
   version: number;

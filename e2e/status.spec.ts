@@ -700,6 +700,45 @@ test('groups each franchise in watch order and names the pieces missing from the
   await expect(page.locator('.card-main .title')).toHaveText(['Alone', 'Titan', 'Titan Season 3']);
 });
 
+test('shows no adult title, in the list or as a missing piece of a franchise (6.4 Γ)', async ({ page }) => {
+  const adultNode = {
+    id: 170,
+    type: 'ANIME',
+    isAdult: true,
+    format: 'OVA',
+    status: 'FINISHED',
+    episodes: 2,
+    title: { romaji: 'Adult Extra', english: null },
+    startDate: { year: 2015, month: 1, day: 1 },
+  };
+  const rows = [
+    {
+      ...entry(1, 'Family Show', 'PLANNING'),
+      media: {
+        ...entry(1, 'Family Show', 'PLANNING').media,
+        isAdult: false,
+        relations: { edges: [{ relationType: 'SIDE_STORY', node: adultNode }] },
+      },
+    },
+    { ...entry(2, 'Adult Show', 'PLANNING'), media: { ...entry(2, 'Adult Show', 'PLANNING').media, isAdult: true } },
+  ];
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    const { query } = route.request().postDataJSON();
+    if (query.includes('Viewer')) return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
+    return route.fulfill({
+      json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries: rows }] } } },
+    });
+  });
+  await page.goto('/');
+  await expect(page.getByText('1 anime · updated today')).toBeVisible();
+  await page.locator('ion-segment-button', { hasText: 'Planning' }).click();
+  await expect(page.locator('.card-main .title')).toHaveText(['Family Show']);
+  await expect(page.locator('.missing')).toHaveCount(0);
+  const box = page.getByRole('search', { name: 'Search your list' }).getByRole('searchbox');
+  await box.pressSequentially('Adult', { delay: 40 });
+  await expect(page.getByText(/Nothing in your list matches/)).toBeVisible();
+});
+
 test('shows when the next episode airs on the Watching cards, with no extra AniList call (B2.1)', async ({ page }) => {
   const now = Date.UTC(2026, 11, 8, 10, 0);
   const hour = 3600_000;
