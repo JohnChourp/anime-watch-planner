@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Browser } from '@capacitor/browser';
 import {
   AlertController,
   IonButton,
@@ -290,6 +291,15 @@ export class HomePage {
     } finally {
       this.askingSignOut = false;
     }
+  }
+
+  /**
+   * Opens the policy in the browser view that the sign-in uses. A plain link goes to any app that claims github.com:
+   * on a phone with the GitHub app it opened that app's sign-in instead (found on the owner's phone, 2026-12-17).
+   */
+  protected openPolicy(event: Event): void {
+    event.preventDefault();
+    void Browser.open({ url: PRIVACY_URL }).catch(() => window.open(PRIVACY_URL, '_blank', 'noopener'));
   }
 
   protected async refresh(event: RefresherCustomEvent): Promise<void> {

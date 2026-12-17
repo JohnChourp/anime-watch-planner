@@ -125,8 +125,12 @@ test('deletes the data on this phone, signs out, and starts empty after the next
   const remove = page.getByRole('button', { name: 'Delete data on this phone' });
   const question = page.getByRole('alertdialog');
   await remove.click();
-  await expect(question).toContainText('every AniList account used on this phone');
-  await expect(question).toContainText("AniList's sign-in page may still remember you");
+  await expect(question).toContainText('every AniList account on this phone');
+  // Nothing of it is cut on a narrow phone, down to its last sentence.
+  const message = question.locator('.alert-message');
+  await expect(message).toContainText('AniList may still remember you at sign-in.');
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(await message.evaluate((m) => m.scrollHeight - m.clientHeight)).toBeLessThanOrEqual(0);
   await question.getByRole('button', { name: 'Cancel' }).click();
   await expect(question).toBeHidden();
   await remove.click();

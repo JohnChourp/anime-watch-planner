@@ -152,10 +152,10 @@ export class SettingsPage {
       const alert = await this.alerts.create({
         header: 'Delete your data on this phone?',
         message:
-          'This signs you out and deletes the saved list, deferrals, marks, rules and "Not for me" answers of every ' +
-          'AniList account used on this phone, with their copies. It cannot be undone: export first to keep them. ' +
-          'Your list on AniList and files you sent elsewhere stay. Cover images may stay for a while, and ' +
-          "AniList's sign-in page may still remember you.",
+          // Short enough to show whole on a 360 px wide phone, where Ionic cuts a longer one and scrolls it.
+          'This signs you out and deletes the list, deferrals, marks, rules and "Not for me" answers of every AniList ' +
+          'account on this phone. It cannot be undone: export first to keep them. Your list on AniList and files you ' +
+          'sent stay. Covers may stay for a while, and AniList may still remember you at sign-in.',
         backdropDismiss: false,
         buttons: [
           { text: 'Cancel', role: 'cancel' },
