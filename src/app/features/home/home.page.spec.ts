@@ -3,6 +3,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, RouterLink } from '@angular/router';
+import { Browser } from '@capacitor/browser';
 import { AlertController, ModalController } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth/auth.service';
@@ -11,6 +12,9 @@ import { ContentMarksService } from '../../core/next/content-marks.service';
 import { rel, testEntry } from '../../core/next/test-entries';
 
 import { ANILIST_CREDIT, HomePage, PRIVACY_URL, updatedLabel } from './home.page';
+
+// A native plugin is a proxy, so it cannot be spied on.
+vi.mock('@capacitor/browser', () => ({ Browser: { open: vi.fn(async () => undefined) } }));
 
 /** The user's content marks (task 5.9) the List page reads; empty unless a test sets some. */
 const marks = signal<ReadonlyMap<number, string> | null>(new Map());
@@ -82,6 +86,11 @@ describe('HomePage privacy policy (6.1) and AniList credit (6.3)', () => {
       expect(links[0].textContent?.trim()).toBe('Privacy policy');
       expect(links[0].href).toBe(PRIVACY_URL);
       expect(links[0].target).toBe('_blank');
+      // In the browser view, so an app that claims github.com links does not take it.
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+      links[0].dispatchEvent(click);
+      expect(Browser.open).toHaveBeenCalledWith({ url: PRIVACY_URL });
+      expect(click.defaultPrevented).toBe(true);
       const credits = (fixture.nativeElement as HTMLElement).querySelectorAll('.credit');
       expect([...credits].map((p) => p.textContent)).toEqual([ANILIST_CREDIT]);
     });
