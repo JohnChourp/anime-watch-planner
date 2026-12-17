@@ -1,5 +1,23 @@
 apply plugin: 'com.android.application'
 
+// The upload key for Google Play (6.4 Α, Play App Signing): made and kept by the owner, never in this repository.
+// A release build is signed when this file exists; without it the release is built unsigned, as before.
+// Its four lines: storeFile (absolute path), storePassword, keyAlias, keyPassword. Another place: -PuploadKeyProperties=<file>.
+def uploadKeyPath = project.findProperty('uploadKeyProperties')
+def uploadKeyFile = file(uploadKeyPath ?: "${System.getProperty('user.home')}/.android/anime-watch-planner/upload.properties")
+if (uploadKeyPath && !uploadKeyFile.exists()) {
+    // A path given on purpose must exist, or the release would be built unsigned without a word (review of #35).
+    throw new GradleException("The upload key file given with -PuploadKeyProperties does not exist: ${uploadKeyFile}")
+}
+def uploadKey = new Properties()
+if (uploadKeyFile.exists()) {
+    uploadKeyFile.withInputStream { uploadKey.load(it) }
+    def missing = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].findAll { !uploadKey.getProperty(it) }
+    if (missing) {
+        throw new GradleException("${uploadKeyFile} lacks the line(s): ${missing.join(', ')}")
+    }
+}
+
 android {
     namespace = "com.john.animewatchplanner"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,8 +34,19 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (uploadKeyFile.exists()) {
+            release {
+                storeFile file(uploadKey['storeFile'])
+                storePassword uploadKey['storePassword']
+                keyAlias uploadKey['keyAlias']
+                keyPassword uploadKey['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
+            if (uploadKeyFile.exists()) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
