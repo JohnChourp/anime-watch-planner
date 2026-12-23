@@ -1,12 +1,12 @@
 # Privacy Policy: Anime Planner for AniList
 
-Last updated: 16 December 2026
+Last updated: 23 December 2026
 
 This policy covers the mobile app **Anime Planner for AniList** (iOS and Android), made by Ioannis Chourpouliadis
 ("the developer"). It is an unofficial app, not affiliated with or endorsed by AniList.
 
 **In short:** the app works with your own AniList account. It talks only to AniList. The developer has no server and
-never receives your data. There are no ads, no analytics and no crash reporting.
+never receives your data. This version has no ads, no analytics and no crash reporting.
 
 ## What the app sends to AniList
 
