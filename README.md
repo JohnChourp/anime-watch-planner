@@ -30,6 +30,7 @@ npx cap run ios        # or: npx cap run android
   - **Planning**: intend to watch.
   - **Dropped**: stopped and not coming back.
   - **Paused**: left for later.
+- Titles that AniList marks as adult are not shown, in your list or in the search.
 - Add an anime, and change its status, watched episodes and score. Each change is saved to AniList.
 - Group seasons, movies and OVAs by franchise and show the right watch order.
 - Suggest what to watch next, with rules such as waiting about two years before a new season, so the
