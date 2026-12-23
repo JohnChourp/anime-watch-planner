@@ -6,7 +6,7 @@ This policy covers the mobile app **Anime Planner for AniList** (iOS and Android
 ("the developer"). It is an unofficial app, not affiliated with or endorsed by AniList.
 
 **In short:** the app works with your own AniList account. It talks only to AniList. The developer has no server and
-never receives your data. This version has no ads, no analytics and no crash reporting.
+never receives your data. Today the app has no ads, no analytics and no crash reporting.
 
 ## What the app sends to AniList
 
