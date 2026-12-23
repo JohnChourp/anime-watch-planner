@@ -3,7 +3,8 @@
 A companion app for your AniList anime list on iOS and Android. It helps you keep the list up to date and
 suggests what to watch next.
 
-> **Status: early development.** The app shell runs on iOS and Android; sign-in and the list come next.
+> **Status: in development, not released yet.** Sign-in, your list, the AniList search and the suggestions work on
+> iOS and Android.
 
 ## Run it locally
 
@@ -18,7 +19,7 @@ npm run build && npx cap sync
 npx cap run ios        # or: npx cap run android
 ```
 
-## What it will do
+## What it does
 
 - Sign in with your AniList account. Your list **stays on AniList**: the app reads it and writes your
   changes back there.
@@ -29,7 +30,7 @@ npx cap run ios        # or: npx cap run android
   - **Planning**: intend to watch.
   - **Dropped**: stopped and not coming back.
   - **Paused**: left for later.
-- Update progress, score, rewatch count and dates in one tap.
+- Add an anime, and change its status, watched episodes and score. Each change is saved to AniList.
 - Group seasons, movies and OVAs by franchise and show the right watch order.
 - Suggest what to watch next, with rules such as waiting about two years before a new season, so the
   whole franchise can be rewatched first, and personal deferrals.
@@ -39,8 +40,9 @@ npx cap run ios        # or: npx cap run android
 - **One codebase for iOS and Android:** Ionic + Angular + Capacitor.
 - **AniList is the source of data.** The app calls the
   [AniList API](https://docs.anilist.co) from your device with your own sign-in. It keeps a local cache of
-  your own list, refreshed when it is about a month old or when you ask. It respects AniList's rate limits
-  and never bulk-copies AniList's database.
+  your own list, refreshed when it is about a month old or when you ask; when you open the app it also asks
+  for what changed since, at most every 15 minutes. It respects AniList's rate limits and never bulk-copies
+  AniList's database.
 - **Your extras stay on your phone:** deferrals, suggestion rules and preferences are kept on the device.
   There is no app server and no copy of your list anywhere else.
   See the [privacy policy](PRIVACY.md).
