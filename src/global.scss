@@ -68,13 +68,17 @@ ion-modal.score-sheet {
 /* These controls of Ionic are 27 to 42 px high. This brings them to the touch target (B7.3); iOS's wide buttons stay at
    their own 50. Where a rule starts with `:root`, Ionic's own rule for that part is stronger than the plain one. */
 ion-button.md,
-ion-button.button-small,
 ion-back-button,
 ion-segment-button.ios,
 ion-alert .alert-button,
 :root ion-buttons ion-button,
 :root ion-searchbar .searchbar-input {
   min-height: var(--app-control-min);
+}
+
+/* Ionic's small buttons are 27 px high, but grow with the text; the larger of the two holds. */
+ion-button.button-small {
+  min-height: max(var(--app-control-min), 2.1em);
 }
 
 ion-button,
