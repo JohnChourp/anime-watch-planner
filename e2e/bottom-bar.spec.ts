@@ -3,6 +3,9 @@ import { expect, test, type Page } from '@playwright/test';
 /** The phone's bottom bar, drawn over the page from WebView 140 on: no text under Android's buttons, on any page. */
 const BAR = 48;
 
+/** The most empty space under the last text: a page that adds the bar's space twice has more. */
+const ROOM = 40;
+
 const entry = (id: number, title: string, status: string, progress = 0) => ({
   id: id * 100,
   status,
@@ -96,6 +99,16 @@ const pages: Record<string, (page: Page, mode: string) => Promise<void>> = {
     await page.getByRole('searchbox').fill('watching');
     await expect(page.getByRole('list', { name: 'Search results' }).getByText('First Show')).toBeVisible();
   },
+  'The Defer window': async (page, mode) => {
+    // Low enough for the window to scroll.
+    await page.setViewportSize({ width: 412, height: 420 });
+    await page.goto(`/next?ionic:mode=${mode}`);
+    await page
+      .getByRole('article', { name: 'Main pick' })
+      .getByRole('button', { name: /^Defer/ })
+      .click();
+    await expect(page.getByRole('list', { name: 'Your watch order' })).toBeVisible();
+  },
   Rules: async (page, mode) => {
     await page.goto(`/settings?ionic:mode=${mode}`);
     await expect(page.getByRole('button', { name: 'Delete data on this phone' })).toBeVisible();
@@ -109,6 +122,7 @@ for (const [name, open] of Object.entries(pages)) {
     expect(end.scrolls).toBe(true);
     expect(end.scrollingPart).toBe(0);
     expect(end.lastText).toBeGreaterThanOrEqual(0);
+    expect(end.lastText).toBeLessThanOrEqual(ROOM);
   });
 
   test(`${name}: on iOS the last line ends above the bar`, async ({ page }) => {
@@ -117,15 +131,6 @@ for (const [name, open] of Object.entries(pages)) {
     expect(end.scrolls).toBe(true);
     expect(end.scrollingPart).toBe(-BAR);
     expect(end.lastText).toBeGreaterThanOrEqual(0);
+    expect(end.lastText).toBeLessThanOrEqual(ROOM);
   });
 }
-
-test('the Defer window ends above the bar too', async ({ page }) => {
-  await page.goto('/next?ionic:mode=md');
-  await page
-    .getByRole('article', { name: 'Main pick' })
-    .getByRole('button', { name: /^Defer/ })
-    .click();
-  await expect(page.getByRole('list', { name: 'Your watch order' })).toBeVisible();
-  expect((await atTheEnd(page)).scrollingPart).toBe(0);
-});
