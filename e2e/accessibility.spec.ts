@@ -82,33 +82,36 @@ const smallControls = (page: Page, min: number) =>
       .map(({ name, box }) => `${name} ${Math.round(box.width)}x${Math.round(box.height)}`);
   }, min);
 
-/** The visible texts of What next whose contrast with what is behind them is under 4.5 (WCAG AA for small text). */
-const paleTexts = (page: Page, background: number[]) =>
-  page.evaluate((pageColor) => {
-    const rgb = (color: string) => (color.match(/[\d.]+/g) ?? []).map(Number);
-    const light = (color: number[]) => {
-      const [r, g, b] = color.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const behind = (element: Element | null): number[] => {
-      for (let e = element; e; e = e.parentElement) {
-        const color = rgb(getComputedStyle(e).backgroundColor);
-        if (color.length === 3) return color;
-      }
-      return pageColor;
-    };
-    return [...document.querySelectorAll('app-next ion-content *')]
-      .filter((e) => e.checkVisibility() && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim()))
-      .map((e) => {
-        const [a, b] = [light(rgb(getComputedStyle(e).color).slice(0, 3)), light(behind(e))];
-        return {
-          text: e.textContent?.trim().slice(0, 30),
-          contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
-        };
-      })
-      .filter(({ contrast }) => contrast < 4.5)
-      .map(({ text, contrast }) => `${text} ${contrast.toFixed(2)}`);
-  }, background);
+/** The visible texts under `selector` whose contrast with what is behind them is under 4.5 (WCAG AA for small text). */
+const paleTexts = (page: Page, selector: string, background: readonly number[]) =>
+  page.evaluate(
+    ([within, pageColor]) => {
+      const rgb = (color: string) => (color.match(/[\d.]+/g) ?? []).map(Number);
+      const light = (color: readonly number[]) => {
+        const [r, g, b] = color.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const behind = (element: Element | null): readonly number[] => {
+        for (let e = element; e; e = e.parentElement) {
+          const color = rgb(getComputedStyle(e).backgroundColor);
+          if (color.length === 3) return color;
+        }
+        return pageColor;
+      };
+      return [...document.querySelectorAll(`${within} *`)]
+        .filter((e) => e.checkVisibility() && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim()))
+        .map((e) => {
+          const [a, b] = [light(rgb(getComputedStyle(e).color).slice(0, 3)), light(behind(e))];
+          return {
+            text: e.textContent?.trim().slice(0, 30),
+            contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
+          };
+        })
+        .filter(({ contrast }) => contrast < 4.5)
+        .map(({ text, contrast }) => `${text} ${contrast.toFixed(2)}`);
+    },
+    [selector, [...background]] as const,
+  );
 
 test('each Defer button, Skip box, window and search field says what it is about', async ({ page }) => {
   await page.goto('/');
@@ -142,6 +145,8 @@ for (const [mode, min] of [
   ['ios', 44],
 ] as const) {
   test(`every control is at least ${min} px high and wide (${mode})`, async ({ page }) => {
+    // A window that is still growing measures smaller than it is.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(`/?ionic:mode=${mode}`);
     await page.locator('.card-main').first().click();
     await expect(page.getByRole('button', { name: 'Score 10' })).toBeVisible();
@@ -149,6 +154,13 @@ for (const [mode, min] of [
     await page.getByRole('searchbox').fill('first');
     await expect(page.getByRole('button', { name: 'reset' })).toBeVisible();
     expect(await smallControls(page, min)).toEqual([]);
+    const covered = () =>
+      page.locator('ion-searchbar.find').evaluate((bar) => {
+        const [field, clear] = [bar.querySelector('input')!, bar.querySelector('button.searchbar-clear-button')!];
+        const textEnd = field.getBoundingClientRect().right - parseFloat(getComputedStyle(field).paddingInlineEnd);
+        return Math.round(textEnd - clear.getBoundingClientRect().left);
+      });
+    await expect.poll(covered, 'px of the typed text under the clear button').toBeLessThanOrEqual(0);
 
     await page.goto(`/next?ionic:mode=${mode}`);
     const main = page.getByRole('article', { name: 'Main pick' });
@@ -173,6 +185,23 @@ for (const [colorScheme, background] of [
     await page.emulateMedia({ colorScheme });
     await page.goto('/next');
     await expect(page.getByText('not in your list').first()).toBeVisible();
-    expect(await paleTexts(page, [...background])).toEqual([]);
+    expect(await paleTexts(page, 'app-next ion-content', background)).toEqual([]);
+  });
+}
+
+for (const [colorScheme, background] of [
+  ['light', [255, 255, 255]],
+  ['dark', [0, 0, 0]],
+] as const) {
+  test(`the notes of the Rules page and the "Not for me" menu read well on iOS in ${colorScheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await page.goto('/settings?ionic:mode=ios');
+    await expect(page.getByText('Treated like Planning')).toBeVisible();
+    expect(await paleTexts(page, 'app-settings ion-list', background)).toEqual([]);
+
+    await page.goto('/next?ionic:mode=ios');
+    await page.getByRole('button', { name: 'Not for me: First Part' }).click();
+    await expect(page.getByRole('button', { name: 'Not interested' })).toBeVisible();
+    expect(await paleTexts(page, 'ion-action-sheet', background)).toEqual([]);
   });
 }
