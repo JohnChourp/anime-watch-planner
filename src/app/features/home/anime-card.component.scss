@@ -79,6 +79,7 @@ button {
 }
 
 .step {
+  min-width: var(--app-touch-min);
   padding-inline: var(--app-space-3);
   font-weight: 600;
 }

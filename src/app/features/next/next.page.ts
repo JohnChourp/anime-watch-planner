@@ -360,6 +360,11 @@ export class NextPage {
     return this.deferralsOf(franchiseKey).length > 0;
   }
 
+  /** What a screen reader says on a Defer button: with the title, as several of them are on the page (B7.3). */
+  protected deferName({ entry, franchiseKey }: Pick<Suggestion, 'entry' | 'franchiseKey'>): string {
+    return `${this.deferred(franchiseKey) ? 'Edit deferral of' : 'Defer'} ${this.title(entry)}`;
+  }
+
   /** Opens the sheet with the franchise's deferral, or a new one saved on `entry`. */
   protected openEditor(entry: ListEntry, franchiseKey: number): void {
     const franchise = this.franchises().get(franchiseKey);

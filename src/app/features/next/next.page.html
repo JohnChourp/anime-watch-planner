@@ -94,7 +94,13 @@
       </p>
       }
       <div class="actions">
-        <ion-button class="defer" fill="outline" size="small" (click)="openEditor(main.entry, main.franchiseKey)">
+        <ion-button
+          class="defer"
+          fill="outline"
+          size="small"
+          [attr.aria-label]="deferName(main)"
+          (click)="openEditor(main.entry, main.franchiseKey)"
+        >
           {{ deferred(main.franchiseKey) ? 'Edit deferral' : 'Defer' }}
         </ion-button>
         <ion-button
@@ -125,6 +131,7 @@
             class="defer"
             fill="clear"
             size="small"
+            [attr.aria-label]="deferName(alt.suggestion)"
             (click)="openEditor(alt.suggestion.entry, alt.suggestion.franchiseKey)"
           >
             {{ deferred(alt.suggestion.franchiseKey) ? 'Edit deferral' : 'Defer' }}
@@ -164,7 +171,7 @@
             <ion-button
               fill="clear"
               size="small"
-              [attr.aria-label]="(deferred(s.franchiseKey) ? 'Edit deferral of ' : 'Defer ') + title(s.entry)"
+              [attr.aria-label]="deferName(s)"
               (click)="openEditor(s.entry, s.franchiseKey)"
               >{{ deferred(s.franchiseKey) ? 'Edit' : 'Defer' }}</ion-button
             >
@@ -294,7 +301,7 @@
     }
   </section>
 
-  <ion-modal [isOpen]="!!editor()" [canDismiss]="!saving()" (didDismiss)="dismissed()">
+  <ion-modal aria-label="Deferral" [isOpen]="!!editor()" [canDismiss]="!saving()" (didDismiss)="dismissed()">
     <ng-template>
       @if (editor(); as editor) {
       <ion-header>
@@ -338,7 +345,12 @@
                 }
               </span>
               <label class="skip">
-                <input type="checkbox" [checked]="piece.skip" (change)="toggleSkip(i)" />
+                <input
+                  type="checkbox"
+                  [attr.aria-label]="'Skip ' + piece.title"
+                  [checked]="piece.skip"
+                  (change)="toggleSkip(i)"
+                />
                 Skip
               </label>
               <ion-button

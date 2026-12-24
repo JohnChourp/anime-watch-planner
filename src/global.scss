@@ -64,3 +64,31 @@ ion-modal.score-sheet {
   --height: auto;
   --border-radius: var(--app-radius-l) var(--app-radius-l) 0 0;
 }
+
+/* Ionic's own controls are 27 to 42 px high. These bring them to the touch target (B7.3). Where a rule
+   starts with `:root`, Ionic's own rule for that part is stronger than the plain one. */
+ion-button,
+ion-back-button,
+ion-segment-button,
+:root ion-buttons ion-button {
+  min-width: var(--app-control-min);
+  min-height: var(--app-control-min);
+}
+
+ion-alert .alert-button,
+:root ion-searchbar .searchbar-input {
+  min-height: var(--app-control-min);
+}
+
+ion-searchbar .searchbar-clear-button {
+  min-width: var(--app-control-min);
+}
+
+/* Ionic's grey for these two is too pale on iOS: 2.4 to 3.0, where small text needs 4.5 (B7.3). */
+:root ion-action-sheet {
+  --color: var(--ion-color-medium);
+}
+
+ion-note {
+  color: var(--ion-color-medium);
+}

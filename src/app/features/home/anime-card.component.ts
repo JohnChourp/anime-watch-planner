@@ -112,6 +112,7 @@ export class AnimeCardComponent {
       component: ScoreSheetComponent,
       componentProps: { title: this.title() },
       cssClass: 'score-sheet',
+      htmlAttributes: { 'aria-label': 'Your score?' },
       breakpoints: [0, 1],
       initialBreakpoint: 1,
     });

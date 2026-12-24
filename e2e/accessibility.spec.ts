@@ -1,0 +1,178 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/** What B7.3 and B7.1 brought: names for screen readers, controls big enough to tap, text that reads in both themes. */
+const relation = (type: string, id: number, title: string, format = 'TV') => ({
+  relationType: type,
+  node: {
+    id,
+    type: 'ANIME',
+    format,
+    status: 'FINISHED',
+    episodes: 12,
+    title: { romaji: title, english: null },
+    startDate: { year: 2021, month: 1, day: 1 },
+  },
+});
+
+const entry = (id: number, title: string, status: string, progress = 0, edges: object[] = []) => ({
+  id: id * 100,
+  status,
+  progress,
+  score: 0,
+  repeat: 0,
+  updatedAt: 100 + id,
+  startedAt: null,
+  completedAt: null,
+  media: {
+    id,
+    format: 'TV',
+    episodes: 12,
+    status: 'FINISHED',
+    season: 'FALL',
+    seasonYear: 2020,
+    title: { romaji: title, english: null },
+    coverImage: null,
+    nextAiringEpisode: null,
+    startDate: { year: 2020 + (id === 3 ? 2 : 0), month: 1, day: 1 },
+    relations: { edges },
+    genres: [],
+    tags: [],
+    averageScore: null,
+    duration: 24,
+  },
+});
+
+/** The main pick has a part that is not in the list, so the page shows its smallest and palest texts. */
+const entries = [
+  entry(1, 'First Part', 'CURRENT', 11, [relation('SEQUEL', 2, 'Middle Part'), relation('SEQUEL', 3, 'Last Part')]),
+  entry(3, 'Last Part', 'PLANNING', 0, [relation('PREQUEL', 2, 'Middle Part')]),
+  entry(4, 'Other Show', 'PLANNING'),
+  entry(5, 'Third Show', 'PLANNING'),
+];
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'capacitor-storage_anilist.token',
+      JSON.stringify({ accessToken: 'local-test-session', expiresAt: Date.now() + 3600_000 }),
+    );
+  });
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    const { query, variables } = route.request().postDataJSON();
+    if (query.includes('Viewer')) return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
+    if (query.includes('SaveMediaListEntry')) {
+      const { id, ...fields } = variables;
+      return route.fulfill({
+        json: { data: { SaveMediaListEntry: { ...entries.find((e) => e.id === id), ...fields } } },
+      });
+    }
+    return route.fulfill({ json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries }] } } } });
+  });
+});
+
+/** The visible controls of the page in front that are under `min` in height or width. The role tag has its own area. */
+const smallControls = (page: Page, min: number) =>
+  page.evaluate((least) => {
+    const controls =
+      'ion-button, ion-back-button, ion-segment-button, button:not(.role), label.skip, ion-searchbar input';
+    return [...document.querySelectorAll<HTMLElement>(controls)]
+      .filter((e) => e.checkVisibility() && !e.closest('.ion-page-hidden') && e.getBoundingClientRect().width > 0)
+      .map((e) => ({ name: e.getAttribute('aria-label') ?? e.innerText, box: e.getBoundingClientRect() }))
+      .filter(({ box }) => box.height < least - 0.5 || box.width < least - 0.5)
+      .map(({ name, box }) => `${name} ${Math.round(box.width)}x${Math.round(box.height)}`);
+  }, min);
+
+/** The visible texts of What next whose contrast with what is behind them is under 4.5 (WCAG AA for small text). */
+const paleTexts = (page: Page, background: number[]) =>
+  page.evaluate((pageColor) => {
+    const rgb = (color: string) => (color.match(/[\d.]+/g) ?? []).map(Number);
+    const light = (color: number[]) => {
+      const [r, g, b] = color.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const behind = (element: Element | null): number[] => {
+      for (let e = element; e; e = e.parentElement) {
+        const color = rgb(getComputedStyle(e).backgroundColor);
+        if (color.length === 3) return color;
+      }
+      return pageColor;
+    };
+    return [...document.querySelectorAll('app-next ion-content *')]
+      .filter((e) => e.checkVisibility() && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim()))
+      .map((e) => {
+        const [a, b] = [light(rgb(getComputedStyle(e).color).slice(0, 3)), light(behind(e))];
+        return {
+          text: e.textContent?.trim().slice(0, 30),
+          contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
+        };
+      })
+      .filter(({ contrast }) => contrast < 4.5)
+      .map(({ text, contrast }) => `${text} ${contrast.toFixed(2)}`);
+  }, background);
+
+test('each Defer button, Skip box, window and search field says what it is about', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('searchbox', { name: 'Search your list' })).toBeVisible();
+  await page.getByRole('link', { name: 'What to watch next' }).click();
+  const main = page.getByRole('article', { name: 'Main pick' });
+  await expect(
+    page
+      .getByRole('list')
+      .getByRole('button', { name: /^Defer .+/ })
+      .first(),
+  ).toBeVisible();
+  await main.getByRole('button', { name: 'Defer First Part', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Deferral' });
+  await expect(sheet).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Skip Middle Part' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(sheet).toBeHidden();
+
+  await page.goto('/search');
+  await expect(page.getByRole('searchbox', { name: 'Search AniList for an anime' })).toBeVisible();
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Watched one more episode of First Part' }).click();
+  await page.locator('ion-alert').getByRole('button', { name: 'Completed' }).click();
+  await expect(page.getByRole('dialog', { name: 'Your score?' })).toBeVisible();
+});
+
+for (const [mode, min] of [
+  ['md', 48],
+  ['ios', 44],
+] as const) {
+  test(`every control is at least ${min} px high and wide (${mode})`, async ({ page }) => {
+    await page.goto(`/?ionic:mode=${mode}`);
+    await page.locator('.card-main').first().click();
+    await expect(page.getByRole('button', { name: 'Score 10' })).toBeVisible();
+    expect(await smallControls(page, min)).toEqual([]);
+    await page.getByRole('searchbox').fill('first');
+    await expect(page.getByRole('button', { name: 'reset' })).toBeVisible();
+    expect(await smallControls(page, min)).toEqual([]);
+
+    await page.goto(`/next?ionic:mode=${mode}`);
+    const main = page.getByRole('article', { name: 'Main pick' });
+    await expect(main).toBeVisible();
+    expect(await smallControls(page, min)).toEqual([]);
+    await main.getByRole('button', { name: /^Defer/ }).click();
+    await expect(page.getByRole('list', { name: 'Your watch order' })).toBeVisible();
+    expect(await smallControls(page, min)).toEqual([]);
+
+    await page.goto(`/settings?ionic:mode=${mode}`);
+    await page.getByRole('button', { name: 'Delete data on this phone' }).click();
+    await expect(page.locator('ion-alert')).toBeVisible();
+    expect(await smallControls(page, min)).toEqual([]);
+  });
+}
+
+for (const [colorScheme, background] of [
+  ['light', [255, 255, 255]],
+  ['dark', [18, 18, 18]],
+] as const) {
+  test(`What next reads well in ${colorScheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/next');
+    await expect(page.getByText('not in your list').first()).toBeVisible();
+    expect(await paleTexts(page, [...background])).toEqual([]);
+  });
+}

@@ -63,6 +63,7 @@
     display: flex;
     align-items: center;
     gap: var(--app-space-1);
+    min-width: var(--app-touch-min);
     min-height: var(--app-touch-min);
     font-size: var(--app-font-caption);
   }
