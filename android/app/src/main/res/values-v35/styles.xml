@@ -1,12 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The same as in values/styles.xml, plus a colour for the bottom bar. Android 15 and later do not paint it, but
-         without one they lock that bar's buttons to the theme the app started in, so they stay dark on dark when the
-         phone changes theme while the app is open (B7.1; DecorView.setWindowBackground in Android's source). -->
-    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="windowActionBar">false</item>
-        <item name="windowNoTitle">true</item>
-        <item name="android:background">@null</item>
+    <!-- A colour for the bottom bar. Android 15 and later do not paint it, but without one they lock that bar's buttons
+         to the theme the app started in, so they stay dark on dark when the phone changes theme while the app is open
+         (B7.1; DecorView.setWindowBackground in Android's source). -->
+    <style name="AppTheme.NoActionBar" parent="Base.AppTheme.NoActionBar">
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>
