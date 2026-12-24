@@ -9,11 +9,13 @@
         <item name="colorAccent">@color/colorAccent</item>
     </style>
 
-    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <!-- The app's theme while it runs. What every Android version shares goes here; values-v35 adds to it. -->
+    <style name="Base.AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
     </style>
+    <style name="AppTheme.NoActionBar" parent="Base.AppTheme.NoActionBar" />
 
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">

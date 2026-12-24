@@ -3,13 +3,8 @@
 // Ionic colour theming: https://ionicframework.com/docs/theming/
 
 :root {
-  // Brand colour (AniList-friendly blue). Ionic derives shades and contrast from it.
-  --ion-color-primary: #3577f1;
-  --ion-color-primary-rgb: 53, 119, 241;
-  --ion-color-primary-contrast: #ffffff;
-  --ion-color-primary-contrast-rgb: 255, 255, 255;
-  --ion-color-primary-shade: #2f69d4;
-  --ion-color-primary-tint: #4985f2;
+  // Small warning text, as "not in your list". Ionic's own yellow is for backgrounds: 2.08 on white (B7.3).
+  --app-color-warning-text: var(--ion-color-warning-shade);
 
   // Spacing scale (4 px steps).
   --app-space-1: 4px;
@@ -37,4 +32,24 @@
 
   // Minimum touch target (44 pt iOS / 48 dp Android).
   --app-touch-min: 48px;
+  // The same for Ionic's own buttons and tabs, which sit in iOS bars that are 44 high.
+  --app-control-min: 48px;
+}
+
+:root.ios {
+  --app-control-min: 44px;
+}
+
+// Brand colour in light: the icon's blue (#3577f1), a step darker, so small text has contrast 4.5 with white (B7.3).
+// In dark the lighter blue of Ionic's dark palette stays, with dark text on it (B7.1): this one would be too dark there.
+@media (prefers-color-scheme: light) {
+  :root {
+    --ion-color-primary: #2b6ae6;
+    --ion-color-primary-rgb: 43, 106, 230;
+    --ion-color-primary-contrast: #ffffff;
+    --ion-color-primary-contrast-rgb: 255, 255, 255;
+    --ion-color-primary-shade: #265dca;
+    --ion-color-primary-tint: #4079e9;
+    --app-color-warning-text: #8a6100;
+  }
 }

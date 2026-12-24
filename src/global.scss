@@ -64,3 +64,44 @@ ion-modal.score-sheet {
   --height: auto;
   --border-radius: var(--app-radius-l) var(--app-radius-l) 0 0;
 }
+
+/* These controls of Ionic are 27 to 42 px high. This brings them to the touch target (B7.3); iOS's wide buttons stay at
+   their own 50. Where a rule starts with `:root`, Ionic's own rule for that part is stronger than the plain one. */
+ion-button.md,
+ion-back-button,
+ion-segment-button.ios,
+ion-alert .alert-button,
+:root ion-buttons ion-button,
+:root ion-searchbar .searchbar-input {
+  min-height: var(--app-control-min);
+}
+
+/* Ionic's small buttons are 27 px high, but grow with the text; the larger of the two holds. */
+ion-button.button-small {
+  min-height: max(var(--app-control-min), 2.1em);
+}
+
+ion-button,
+ion-back-button,
+ion-searchbar .searchbar-clear-button {
+  min-width: var(--app-control-min);
+}
+
+/* The typed text ends before the wider clear button, which Android puts 13 px from the edge. The iOS selector is this
+   long because Ionic's own is. */
+:root ion-searchbar.md .searchbar-input {
+  padding-inline-end: calc(var(--app-control-min) + 13px);
+}
+
+:root ion-searchbar.ios.searchbar-has-value.searchbar-should-show-clear .searchbar-input {
+  padding-inline-end: var(--app-control-min);
+}
+
+/* Ionic's grey for these two is too pale on iOS: 2.4 to 3.0, where small text needs 4.5 (B7.3). */
+:root ion-action-sheet {
+  --color: var(--ion-color-medium);
+}
+
+ion-note {
+  color: var(--ion-color-medium);
+}
