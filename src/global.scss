@@ -105,3 +105,14 @@ ion-searchbar .searchbar-clear-button {
 ion-note {
   color: var(--ion-color-medium);
 }
+
+/* The bottom bar of the phone. From WebView 140 on, Capacitor lets a page reach the edge of the screen, so on Android the
+   text passed under the bar's buttons: there the part that scrolls ends above them. On iOS a page runs under the thin
+   line, as is usual there, and only its last line stays above it. No page needs its own space for the bar. */
+ion-content.md::part(scroll) {
+  bottom: var(--ion-safe-area-bottom, 0px);
+}
+
+ion-content.ios {
+  --padding-bottom: var(--ion-safe-area-bottom, 0px);
+}

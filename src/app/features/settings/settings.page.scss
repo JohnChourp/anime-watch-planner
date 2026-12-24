@@ -3,8 +3,7 @@
 .rules {
   width: min(100%, 36rem);
   margin: 0 auto;
-  /* The last button stays above the phone's gesture bar (checked on the operator's phone). */
-  padding: var(--app-space-4) var(--app-space-4) calc(var(--app-space-6) + var(--ion-safe-area-bottom, 0px));
+  padding: var(--app-space-4) var(--app-space-4) var(--app-space-6);
 }
 
 .lead,

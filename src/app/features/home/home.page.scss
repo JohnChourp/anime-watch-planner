@@ -5,8 +5,7 @@
   justify-content: center;
   gap: var(--app-space-2);
   min-height: 70%;
-  // The last line stays above the phone's gesture bar or buttons, as on the Rules page.
-  padding: var(--app-space-6) var(--app-space-6) calc(var(--app-space-6) + var(--ion-safe-area-bottom, 0px));
+  padding: var(--app-space-6);
   text-align: center;
   animation: app-fade-up var(--app-motion-medium) var(--app-ease) both;
 
