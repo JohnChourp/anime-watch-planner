@@ -34,6 +34,7 @@ npx cap run ios        # or: npx cap run android
 - Titles that AniList marks as adult are not shown, in your list or in the search.
 - Add an anime, and change its status, watched episodes and score. Each change is saved to AniList,
   and **Undo** takes the last one back for about five seconds.
+- Swipe a card to the right for one more episode, or to the left for its status. There is a button for both too.
 - Group seasons, movies and OVAs by franchise and show the right watch order.
 - Sort each tab by title, last change, your score or air date, and show only some formats, what is airing now or one
   genre.

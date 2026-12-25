@@ -1,0 +1,6 @@
+@if (side(); as to) {
+  <div class="behind" [class.left]="to === 'left'" [class.counts]="counts()" aria-hidden="true">
+    <span>{{ to === 'right' ? '+1' : 'Status' }}</span>
+  </div>
+}
+<div #front class="front" (transitionend)="settled($event)"><ng-content /></div>

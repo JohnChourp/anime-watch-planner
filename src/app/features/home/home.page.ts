@@ -112,8 +112,9 @@ export class HomePage {
   private readonly romajiLabels = computed(() => pickerLabels(this.list.entries() ?? [], romajiFirst));
   protected readonly editProblems = computed(() => {
     const problems = [];
+    // A status problem shows on its card too (B1.5), so it is here only while that card is not on the page.
     for (const [id, edit] of this.list.statusEdits()) {
-      if (edit.problem) {
+      if (edit.problem && !this.onPage(id)) {
         problems.push({
           id,
           title: this.titleLabels().get(edit.mediaId) ?? `Anime #${edit.mediaId}`,
@@ -354,6 +355,13 @@ export class HomePage {
     }
     return `${entries.length} anime · updated ${updatedLabel(checkedAt, Math.max(this.list.now(), checkedAt))}`;
   });
+
+  /** Whether the page has the card of this entry now, in the tab or among the results of the search. */
+  private onPage(id: number): boolean {
+    if (this.searching()) return this.results().some((card) => card.entry.id === id);
+    const shows = this.shows();
+    return (this.list.entries() ?? []).some((entry) => entry.id === id && shows(entry));
+  }
 
   constructor() {
     const timer = setInterval(() => this.clock.set(Date.now()), 60_000);

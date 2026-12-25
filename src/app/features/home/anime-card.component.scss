@@ -2,6 +2,7 @@
   display: block;
   border: 1px solid var(--ion-color-light-shade);
   border-radius: var(--app-radius-m);
+  overflow: hidden; // The row that can be swiped has square corners (B1.5).
   text-align: start;
   animation: app-fade-up var(--app-motion-medium) var(--app-ease) both;
 }

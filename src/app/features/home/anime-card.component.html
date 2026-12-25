@@ -1,39 +1,41 @@
-<div class="card-row">
-  <button type="button" class="card-main" [attr.aria-expanded]="open()" (click)="toggled.emit()">
-    @if (entry().media.cover) {
-      <img class="cover" [src]="entry().media.cover" alt="" loading="lazy" width="48" height="68" />
-    } @else {
-      <span class="cover" aria-hidden="true"></span>
-    }
-    <span class="card-text">
-      <span class="title">{{ title() }}</span>
-      <span class="progress">
-        {{ progressLabel() }}
-        @if (nextEpisode()?.isNew) {
-          <span class="new">New</span>
+<app-swipe-row [canRight]="canPlus()" (right)="plusOne()" (left)="openStatuses()">
+  <div class="card-row">
+    <button type="button" class="card-main" [attr.aria-expanded]="open()" (click)="toggled.emit()">
+      @if (entry().media.cover) {
+        <img class="cover" [src]="entry().media.cover" alt="" loading="lazy" width="48" height="68" draggable="false" />
+      } @else {
+        <span class="cover" aria-hidden="true"></span>
+      }
+      <span class="card-text">
+        <span class="title">{{ title() }}</span>
+        <span class="progress">
+          {{ progressLabel() }}
+          @if (nextEpisode()?.isNew) {
+            <span class="new">New</span>
+          }
+        </span>
+        @if (nextEpisodeLabel(); as airing) {
+          <span class="progress airing">{{ airing }}</span>
+        }
+        @if (order()) {
+          <span class="progress order">{{ order() }}</span>
+        }
+        @if (sortedBy()) {
+          <span class="progress sorted">{{ sortedBy() }}</span>
         }
       </span>
-      @if (nextEpisodeLabel(); as airing) {
-        <span class="progress airing">{{ airing }}</span>
-      }
-      @if (order()) {
-        <span class="progress order">{{ order() }}</span>
-      }
-      @if (sortedBy()) {
-        <span class="progress sorted">{{ sortedBy() }}</span>
-      }
-    </span>
-  </button>
-  <button
-    type="button"
-    class="step"
-    [attr.aria-label]="'Watched one more episode of ' + title()"
-    [disabled]="!auth.viewer() || !canStep(progress() + 1)"
-    (click)="plusOne()"
-  >
-    +1
-  </button>
-</div>
+    </button>
+    <button
+      type="button"
+      class="step"
+      [attr.aria-label]="'Watched one more episode of ' + title()"
+      [disabled]="!canPlus()"
+      (click)="plusOne()"
+    >
+      +1
+    </button>
+  </div>
+</app-swipe-row>
 @if (list.progressEdits().get(entry().id); as episodesEdit) {
   @if (episodesEdit.problem) {
     <p class="card-note problem" role="alert">{{ episodesEdit.message }}</p>
@@ -43,12 +45,17 @@
     </p>
   }
 }
+@let edit = list.statusEdits().get(entry().id);
+@if (edit?.problem) {
+  <p class="card-note problem" role="alert">{{ edit?.message }}</p>
+} @else if (!open() && edit?.pending && !list.progressEdits().get(entry().id)?.pending) {
+  <p class="card-note" role="status"><ion-spinner name="dots" aria-hidden="true"></ion-spinner>{{ edit?.message }}</p>
+}
 @let scoreEdit = list.scoreEdits().get(entry().id);
 @if (!open() && scoreEdit?.problem) {
   <p class="card-note problem" role="alert">{{ scoreEdit?.message }}</p>
 }
 @if (open()) {
-  @let edit = list.statusEdits().get(entry().id);
   <div class="details">
     <div class="episodes">
       <button
