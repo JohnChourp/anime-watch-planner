@@ -56,7 +56,7 @@
         class="step"
         [attr.aria-label]="'One episode less of ' + title()"
         [disabled]="!auth.viewer() || !canStep(progress() - 1)"
-        (click)="list.changeProgress(entry().id, progress() - 1)"
+        (click)="minusOne()"
       >
         −1
       </button>
@@ -70,7 +70,7 @@
             type="button"
             [attr.aria-pressed]="entry().status === choice.value"
             [disabled]="!auth.viewer() || !list.canSelectStatus(entry(), choice.value)"
-            (click)="list.changeStatus(entry().id, choice.value)"
+            (click)="chooseStatus(choice.value)"
           >
             {{ choice.label }}
             @if (edit?.pending === choice.value) {
@@ -83,11 +83,7 @@
     @if (scoreEdit?.problem) {
       <p class="card-note problem" role="alert">{{ scoreEdit?.message }}</p>
     }
-    <app-score-picker
-      [score]="list.shownScore(entry())"
-      [disabled]="!auth.viewer()"
-      (picked)="list.changeScore(entry().id, $event)"
-    />
+    <app-score-picker [score]="list.shownScore(entry())" [disabled]="!auth.viewer()" (picked)="chooseScore($event)" />
     <p class="feedback" role="status">
       @if (!auth.viewer()) {
         Reconnect, then pull down to refresh before changing this title.

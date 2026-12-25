@@ -66,6 +66,23 @@ ion-modal.sort-sheet {
   --border-radius: var(--app-radius-l) var(--app-radius-l) 0 0;
 }
 
+/* The message with Undo (B1.6). It stays under windows, whose buttons it would cover. Its button gets the touch target, and
+   a long title one line. */
+ion-toast.undo {
+  z-index: 1001 !important;
+
+  &::part(button) {
+    min-height: var(--app-control-min);
+    font-weight: 700;
+  }
+
+  &::part(header) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 /* These controls of Ionic are 27 to 42 px high. This brings them to the touch target (B7.3); iOS's wide buttons stay at
    their own 50. Where a rule starts with `:root`, Ionic's own rule for that part is stronger than the plain one. */
 ion-button.md,

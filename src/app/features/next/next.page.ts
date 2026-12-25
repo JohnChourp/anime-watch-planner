@@ -16,7 +16,7 @@ import {
 import { isDemo } from '../../core/demo/demo-session';
 import type { ListEntry } from '../../core/list/anilist-list';
 import { groupFranchises, type ContentRole, type Franchise } from '../../core/list/franchise';
-import { ListService } from '../../core/list/list.service';
+import { ListService, type OnSaved } from '../../core/list/list.service';
 import { ContentMarksService, type ContentMark } from '../../core/next/content-marks.service';
 import { DeferralService, fromDay } from '../../core/next/deferral.service';
 import {
@@ -36,6 +36,7 @@ import {
 import { DEFAULT_RULE_SETTINGS, type Deferral, type RuleSettings } from '../../core/next/rule-settings';
 import { RuleSettingsService } from '../../core/next/rule-settings.service';
 import { ScreenTitleDirective, windowRole } from '../../shared/screen-title.directive';
+import { UndoService } from '../../shared/undo.service';
 
 const KIND_LABELS: Record<Suggestion['kind'], string> = {
   new: 'New',
@@ -136,6 +137,7 @@ export class NextPage {
   protected readonly feedback = inject(FeedbackService);
   private readonly alerts = inject(AlertController);
   private readonly sheets = inject(ActionSheetController);
+  private readonly undo = inject(UndoService);
   /** Today's real date (IN-4), taken again each time the page opens, so a date that passed unlocks its item. */
   private readonly today = signal(new Date());
   private readonly franchises = computed(() => {
@@ -276,15 +278,21 @@ export class NextPage {
     const { role } = await alert.onDidDismiss();
     if (role !== 'confirm') return;
     const id = entry.id;
-    if (atEnd) await this.list.changeProgress(id, episodes, 'COMPLETED');
-    else await this.list.changeStatus(id, 'COMPLETED');
-    const saved = this.list.entries()?.find((item) => item.id === id);
-    if (saved?.status !== 'COMPLETED' || (atEnd && saved.progress !== episodes)) {
-      this.feedbackError.set(`${title} could not be marked Completed ${place}. Try again.`);
-      return;
-    }
-    // AniList has the change; only the log is missing if this fails, so the page says nothing.
-    await this.feedback.watched(s.entry.media.id, where).catch(() => undefined);
+    const complete = async (onSaved: OnSaved) => {
+      if (atEnd) await this.list.changeProgress(id, episodes, 'COMPLETED', onSaved);
+      else await this.list.changeStatus(id, 'COMPLETED', onSaved);
+      const saved = this.list.entries()?.find((item) => item.id === id);
+      if (saved?.status !== 'COMPLETED' || (atEnd && saved.progress !== episodes)) {
+        this.feedbackError.set(`${title} could not be marked Completed ${place}. Try again.`);
+        return;
+      }
+      // AniList has the change; only the log is missing if this fails, so the page says nothing.
+      await this.feedback.watched(entry.media.id, where).catch(() => undefined);
+    };
+    // Taken back (B1.6), the press is logged as undone. Nothing of this franchise is hidden, as it was suggested.
+    await this.undo.track(title, complete, {
+      undone: () => this.feedback.undo(entry.media.id, []).catch(() => undefined),
+    });
   }
 
   /** Where the suggestion stood in the rules' order, 1 = best; null for a "Not now" one. */

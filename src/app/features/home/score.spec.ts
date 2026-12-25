@@ -90,7 +90,7 @@ describe('AnimeCardComponent score (B1.1)', () => {
     expect(modals.create).toHaveBeenCalledWith(
       expect.objectContaining({ component: ScoreSheetComponent, componentProps: { title: 'Bravo' } }),
     );
-    expect(list.changeScore).toHaveBeenCalledExactlyOnceWith(1, 8);
+    expect(list.changeScore).toHaveBeenCalledExactlyOnceWith(1, 8, expect.any(Function));
   });
 
   it('opens as a group on Android, so TalkBack does not read it in one go (B7.3)', async () => {
@@ -113,7 +113,7 @@ describe('AnimeCardComponent score (B1.1)', () => {
   it('puts Completed back before it asks, when AniList kept another status', async () => {
     const { card, list, modals } = setUp({ saves: 'CURRENT' });
     await card['plusOne']();
-    expect(list.changeStatus).toHaveBeenCalledExactlyOnceWith(1, 'COMPLETED');
+    expect(list.changeStatus).toHaveBeenCalledExactlyOnceWith(1, 'COMPLETED', expect.any(Function));
     expect(modals.create).toHaveBeenCalledTimes(1);
   });
 
@@ -194,9 +194,9 @@ describe('AnimeCardComponent score (B1.1)', () => {
     expect(button('Score 7').getAttribute('aria-pressed')).toBe('true');
     expect(element.querySelectorAll('app-score-picker [aria-pressed="true"]').length).toBe(1);
     button('Score 9').click();
-    expect(list.changeScore).toHaveBeenLastCalledWith(1, 9);
+    expect(list.changeScore).toHaveBeenLastCalledWith(1, 9, expect.any(Function));
     element.querySelector<HTMLButtonElement>('.clear')!.click();
-    expect(list.changeScore).toHaveBeenLastCalledWith(1, 0);
+    expect(list.changeScore).toHaveBeenLastCalledWith(1, 0, expect.any(Function));
   });
 
   it('a score with a decimal from AniList shows in words, and no score offers no removal', () => {
