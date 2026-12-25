@@ -27,7 +27,9 @@
   </ion-refresher>
   <section class="state">
     <h2>{{ signedInTitle() }}</h2>
-    @if (listSummary(); as summary) {
+    @if (demo()) {
+    <p>Try anything: these anime are made up, and nothing is sent to AniList.</p>
+    } @if (listSummary(); as summary) {
     <p class="summary" role="status">{{ summary }}</p>
     } @if (list.message(); as message) {
     <p class="message" role="alert">{{ message }}</p>
@@ -63,7 +65,7 @@
       </ul>
       } @else if (auth.viewer()) {
       <ion-button class="elsewhere" fill="outline" routerLink="/search" [queryParams]="{ q: query().trim() }">
-        Search AniList
+        {{ demo() ? 'Search the demo' : 'Search AniList' }}
       </ion-button>
       } } @else {
       <ion-segment
@@ -127,11 +129,11 @@
       {{ titleLabels().get(mediaId) ?? ('Anime #' + mediaId) }} — The offline copy on this device may be out of date.
     </p>
     } }
-    <ion-button class="action" fill="outline" (click)="signOut()">Sign out</ion-button>
+    <ion-button class="action" fill="outline" (click)="signOut()">{{ demo() ? 'Leave demo' : 'Sign out' }}</ion-button>
     <a class="privacy" [href]="privacyUrl" target="_blank" rel="noopener" (click)="openPolicy($event)"
       >Privacy policy</a
     >
-    <p class="credit">{{ credit }}</p>
+    <p class="credit">{{ credit() }}</p>
   </section>
   } @else {
   <section class="state">
@@ -148,10 +150,11 @@
     >
       {{ signingIn() ? 'Signing in…' : 'Sign in with AniList' }}
     </ion-button>
+    <ion-button fill="clear" [disabled]="signingIn() || openingDemo()" (click)="startDemo()"> Try the demo </ion-button>
     <a class="privacy" [href]="privacyUrl" target="_blank" rel="noopener" (click)="openPolicy($event)"
       >Privacy policy</a
     >
-    <p class="credit">{{ credit }}</p>
+    <p class="credit">{{ credit() }}</p>
   </section>
   }
 </ion-content>

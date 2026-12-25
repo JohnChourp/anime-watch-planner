@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { anilistGate } from '../anilist/anilist-gate';
 import { AuthService } from '../auth/auth.service';
+import { DEMO_TOKEN } from '../demo/demo-session';
 
 import { searchable, SearchService } from './search.service';
 
@@ -29,6 +30,20 @@ describe('SearchService', () => {
       providers: [{ provide: AuthService, useValue: { accessToken: () => 'tok', expire: async () => expired++ } }],
     });
     search = TestBed.inject(SearchService);
+  });
+
+  it('starts with no answers after another sign-in, so the demo’s never show as AniList’s (6.4 Β)', async () => {
+    let token = DEMO_TOKEN;
+    TestBed.inject(AuthService).accessToken = () => token;
+    search.useFetch(vi.fn(async () => Response.json({ data: { Page: { media: [media(1)] } } })));
+    await search.search('harbor');
+    expect(search.results()).toHaveLength(1);
+    token = 'tok';
+    search.useFetch(vi.fn(async () => Response.json({ data: { Page: { media: [media(2)] } } })));
+    const searching = search.search('harbor');
+    expect(search.results()).toEqual([]);
+    await searching;
+    expect(search.results()[0].id).toBe(2);
   });
 
   it('drops a search that newer text replaced while the gate was waiting, and says how long it waits', async () => {

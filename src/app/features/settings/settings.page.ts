@@ -24,6 +24,7 @@ import {
 
 import { AuthService } from '../../core/auth/auth.service';
 import { AppDataService, DataProblem, checkImportSize } from '../../core/data/app-data.service';
+import { isDemo } from '../../core/demo/demo-session';
 import { ListService } from '../../core/list/list.service';
 import { DEFAULT_RULE_SETTINGS, type RuleSettings } from '../../core/next/rule-settings';
 import {
@@ -151,13 +152,15 @@ export class SettingsPage {
     this.dataBusy.set(true);
     this.dataMessage.set(null);
     try {
+      const demo = isDemo(this.list.userId());
       const alert = await this.alerts.create({
-        header: 'Delete your data on this phone?',
-        message:
-          // Short enough to show whole on a 360 px wide phone, where Ionic cuts a longer one and scrolls it.
-          'This signs you out and deletes the list, deferrals, marks, rules and "Not for me" answers of every AniList ' +
-          'account on this phone. It cannot be undone: export first to keep them. Your list on AniList and files you ' +
-          'sent stay. Covers may stay for a while, and AniList may still remember you at sign-in.',
+        header: demo ? 'Delete the demo’s data?' : 'Delete your data on this phone?',
+        message: demo
+          ? 'This ends the demo and deletes what you changed in it. The data of AniList accounts on this phone stays.'
+          : // Short enough to show whole on a 360 px wide phone, where Ionic cuts a longer one and scrolls it.
+            'This signs you out and deletes the list, deferrals, marks, rules and "Not for me" answers of every AniList ' +
+            'account on this phone. It cannot be undone: export first to keep them. Your list on AniList and files you ' +
+            'sent stay. Covers may stay for a while, and AniList may still remember you at sign-in.',
         backdropDismiss: false,
         buttons: [
           { text: 'Cancel', role: 'cancel' },
@@ -168,7 +171,7 @@ export class SettingsPage {
       const { role } = await alert.onDidDismiss();
       if (role !== 'destructive') return;
       this.deleting.set(true);
-      let result = 'Your data on this phone was deleted.';
+      let result = demo ? 'The demo’s data was deleted.' : 'Your data on this phone was deleted.';
       try {
         await this.data.deleteAll();
       } catch (error) {

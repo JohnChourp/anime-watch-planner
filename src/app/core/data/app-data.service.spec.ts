@@ -72,7 +72,13 @@ const SAVED = {
 
 /** The shown account, the sign-in and the saved list, as "Delete data on this phone" (6.2) sees them. */
 let account: ReturnType<typeof signal<number | null>>;
-const signIn = { message: signal<string | null>(null), signOut: vi.fn(), deletePending: vi.fn(), deleteSaved: vi.fn() };
+const signIn = {
+  message: signal<string | null>(null),
+  signOut: vi.fn(),
+  startDemo: vi.fn(),
+  deletePending: vi.fn(),
+  deleteSaved: vi.fn(),
+};
 
 function provide(userId: number | null) {
   account = signal<number | null>(userId);
@@ -82,7 +88,9 @@ function provide(userId: number | null) {
   signIn.deleteSaved.mockReset().mockResolvedValue(undefined);
   TestBed.configureTestingModule({});
   TestBed.overrideProvider(ListService, { useValue: { userId: account, deleteSaved: signIn.deleteSaved } });
-  TestBed.overrideProvider(AuthService, { useValue: { message: signIn.message, signOut: signIn.signOut } });
+  signIn.startDemo.mockReset().mockImplementation(() => account.set(-1));
+  const { message, signOut, startDemo } = signIn;
+  TestBed.overrideProvider(AuthService, { useValue: { message, signOut, startDemo } });
   TestBed.overrideProvider(AuthPlatform, { useValue: { deletePending: signIn.deletePending } });
 }
 
@@ -115,6 +123,19 @@ describe('AppDataService (B6.1)', () => {
       disk.delete(path);
     });
     share.share.mockResolvedValue({});
+  });
+
+  it('opens the demo as new, and leaves the files of real accounts alone (6.4 Β)', async () => {
+    const service = await setup(null);
+    const old = ['deferrals--1.json', 'feedback--1.damaged-5.json', 'before-import--1-9.json', 'feedback--1.json.tmp'];
+    for (const name of old) disk.set(name, '{}');
+    disk.set('deferrals-17.json', 'kept');
+    await service.startDemo();
+    expect(signIn.startDemo).toHaveBeenCalledOnce();
+    expect([...disk.keys()].sort()).toEqual([...Object.keys(SAVED), 'deferrals-17.json'].sort());
+    TestBed.tick();
+    await settle();
+    expect(exported(service)).toMatchObject({ anilistUserId: -1, files: { deferrals: { deferrals: [] } } });
   });
 
   it('exports the four files of the account as they are saved, with no token and no list', async () => {
@@ -321,6 +342,22 @@ describe('AppDataService, delete data on this phone (6.2)', () => {
     expect(signIn.signOut).toHaveBeenCalledOnce();
     expect(signIn.deletePending).toHaveBeenCalledOnce();
     expect(signIn.deleteSaved).toHaveBeenCalledOnce();
+  });
+
+  it('in the demo deletes only what the demo saved (6.4 Β)', async () => {
+    provide(-1);
+    disk.set('deferrals--1.json', JSON.stringify(SAVED['deferrals-7.json']));
+    disk.set('before-import--1-5.json', '{}');
+    const before = [...disk.keys()].filter((name) => !name.includes('--1'));
+    const exports = [...cache];
+    const service = TestBed.inject(AppDataService);
+    TestBed.tick();
+    await settle();
+    await service.deleteAll();
+    expect([...disk.keys()]).toEqual(before);
+    expect(before).toContain('deferrals-7.json');
+    expect([...cache]).toEqual(exports);
+    expect(signIn.signOut).toHaveBeenCalledOnce();
   });
 
   it('shows and saves nothing old when the same account signs in again', async () => {

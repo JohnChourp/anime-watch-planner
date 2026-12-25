@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, linkedSignal, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  Injector,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Browser } from '@capacitor/browser';
 import {
@@ -20,6 +29,8 @@ import {
 } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth/auth.service';
+import { AppDataService } from '../../core/data/app-data.service';
+import { isDemo } from '../../core/demo/demo-session';
 import type { ListEntry, ListStatus } from '../../core/list/anilist-list';
 import { backlog, backlogLabel, BACKLOG_STATUSES, paceLabel, watchPace } from '../../core/list/backlog';
 import { groupFranchises, type FranchiseItem } from '../../core/list/franchise';
@@ -36,6 +47,8 @@ import { AnimeCardComponent } from './anime-card.component';
 export const PRIVACY_URL = 'https://github.com/JohnChourp/anime-watch-planner/blob/main/PRIVACY.md';
 /** Where the data comes from, and that the app is not AniList's (6.3). The stores' texts say the same (6.4, 6.5). */
 export const ANILIST_CREDIT = 'Data and cover images from AniList. Unofficial app, not affiliated with AniList.';
+/** In the demo nothing comes from AniList (6.4 Β). */
+export const DEMO_CREDIT = 'The anime of the demo are made up. Unofficial app, not affiliated with AniList.';
 
 @Component({
   selector: 'app-home',
@@ -64,7 +77,12 @@ export const ANILIST_CREDIT = 'Data and cover images from AniList. Unofficial ap
 })
 export class HomePage {
   protected readonly auth = inject(AuthService);
+  /** The demo is open (6.4 Β): a made-up list, no AniList account. */
+  protected readonly demo = computed(() => isDemo(this.auth.viewer()?.id));
+  protected readonly openingDemo = signal(false);
+  private readonly injector = inject(Injector);
   protected readonly signedInTitle = computed(() => {
+    if (this.demo()) return 'Demo list';
     // Without a network the name comes from the list saved on this device (G4 improvements, point 7).
     const name = this.auth.viewer()?.name ?? this.list.ownerName();
     return name ? `Signed in as ${name}` : 'Signed in to AniList';
@@ -73,7 +91,7 @@ export class HomePage {
   private readonly alerts = inject(AlertController);
   private askingSignOut = false;
   protected readonly privacyUrl = PRIVACY_URL;
-  protected readonly credit = ANILIST_CREDIT;
+  protected readonly credit = computed(() => (this.demo() ? DEMO_CREDIT : ANILIST_CREDIT));
 
   protected readonly list = inject(ListService);
   private readonly marks = inject(ContentMarksService);
@@ -270,12 +288,24 @@ export class HomePage {
     if (before && !this.searching() && this.tabBeforeSearch) this.tab.set(this.tabBeforeSearch);
   }
 
+  /** The data service is asked for only here, so a normal start reads no extra files. */
+  protected async startDemo(): Promise<void> {
+    if (this.openingDemo()) return;
+    this.openingDemo.set(true);
+    try {
+      await this.injector.get(AppDataService).startDemo();
+    } finally {
+      this.openingDemo.set(false);
+    }
+  }
+
   /**
    * Sign out deletes the list saved on this device, so ask first (G4 improvements, point 5). Deferrals stay: they
    * have no other copy (5.7). The question closes only
    * with one of its buttons, like the last-episode question; a second quick tap opens no second question.
    */
   protected async signOut(): Promise<void> {
+    if (this.demo()) return this.auth.signOut(); // Nothing of the demo is worth a question.
     if (this.askingSignOut) return;
     this.askingSignOut = true;
     try {

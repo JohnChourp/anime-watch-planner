@@ -7,9 +7,9 @@
   </ion-toolbar>
   <ion-toolbar>
     <ion-searchbar
-      placeholder="Search AniList"
+      [placeholder]="demo() ? 'Search the demo' : 'Search AniList'"
       appSearchbarName
-      aria-label="Search AniList for an anime"
+      [attr.aria-label]="demo() ? 'Search the demo for an anime' : 'Search AniList for an anime'"
       inputmode="search"
       enterkeyhint="search"
       [debounce]="debounce"
@@ -73,7 +73,10 @@
       </li>
       }
     </ul>
-    }
+    } @if (demo()) {
+    <p class="credit">The demo has a few made-up anime. Try “harbor”, “planet” or “engine”.</p>
+    } @else {
     <p class="credit">Search results from AniList.</p>
+    }
   </section>
 </ion-content>

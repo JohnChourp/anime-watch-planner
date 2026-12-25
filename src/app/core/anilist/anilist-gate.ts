@@ -1,3 +1,5 @@
+import { isDemoCall } from '../demo/demo-session';
+
 /** Waiting longer than this is never needed: AniList's limit is per minute. */
 const MAX_WAIT_MS = 60_000;
 /**
@@ -37,6 +39,7 @@ export class AniListGate {
   }
 
   send(fetchFn: typeof fetch, url: string, init: RequestInit, options: GateOptions = {}): Promise<Response> {
+    if (isDemoCall(init)) return fetchFn(url, init); // The demo has no limit to respect (6.4 Β).
     const next = this.queue.then(() => this.sendNow(fetchFn, url, init, options));
     this.queue = next.catch(() => undefined);
     return next;

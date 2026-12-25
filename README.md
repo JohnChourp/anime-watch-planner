@@ -23,6 +23,7 @@ npx cap run ios        # or: npx cap run android
 
 - Sign in with your AniList account. Your list **stays on AniList**: the app reads it and writes your
   changes back there.
+- Or try the demo first: a made-up list, with no account and nothing sent to AniList.
 - Keep every anime in one of AniList's six states:
   - **Completed**: watched.
   - **Rewatching**: watching again.
