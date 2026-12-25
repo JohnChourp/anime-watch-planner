@@ -33,7 +33,7 @@ describe('valuesBefore', () => {
     });
   });
 
-  it('is the dates and the rewatches too when a status goes back, as AniList fills them in with one', () => {
+  it('is the dates and the rewatches too when a status goes back, as AniList may set them with one', () => {
     const rest = { repeat: 0, startedAt: day(1), completedAt: none };
     expect(valuesBefore([write({}, { status: 'PAUSED' }, 'status')])).toEqual({ status: 'CURRENT', ...rest });
     expect(valuesBefore([write({}, { status: 'COMPLETED', progress: 12, completedAt: day(25) }, 'status')])).toEqual({

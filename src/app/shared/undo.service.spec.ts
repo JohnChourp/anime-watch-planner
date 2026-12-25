@@ -219,7 +219,7 @@ describe('UndoService (B1.6)', () => {
       await choose('PAUSED');
       expect(message()).toBe('Moved to Paused');
       await press();
-      // AniList fills in the dates and the rewatches by itself with a status, so the old ones go along.
+      // AniList may set the dates and the rewatches by itself with a status, so the old ones go along.
       expect(sent).toEqual([{ id: 1, status: 'CURRENT', repeat: 0, startedAt: MARCH, completedAt: NONE }]);
       sent = [];
       await choose('COMPLETED');

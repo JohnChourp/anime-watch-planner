@@ -47,7 +47,8 @@ export function valuesBefore(writes: readonly SavedWrite[], from?: number): Part
     // AniList marks a title Completed by itself at its last episode (4.5), so the old status goes along with it.
     const last = stepped && progress === before.media.episodes;
     if (!quickTaps || completed || last) {
-      // AniList fills in the dates and the rewatches by itself when it is sent a status, so they go with one, altered or not.
+      // AniList sets the dates by itself when it completes a title (4.5), and may do so with any status it is sent. So the
+      // old dates and rewatches go with a status, altered or not.
       const withStatus = last || after.status !== before.status;
       if (withStatus) old.status = before.status;
       if (withStatus || after.repeat !== before.repeat) old.repeat = before.repeat;
