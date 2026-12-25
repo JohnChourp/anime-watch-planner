@@ -15,5 +15,5 @@
 <div class="notes"><p><b>Logic:</b> Undo comes only after AniList has saved the change, and closes at the next one. If a refresh shows that the title changed elsewhere, it writes nothing over it.</p>
 <p><b>Architecture:</b> the same queue and the same path to AniList as the buttons. New: one small service for the message. No server, no new package, no new file.</p>
 <p><b>Cost and speed:</b> one AniList write for each Undo, as a correction by hand costs; two only when AniList does not take all of it at once. A wrong +1: from 2 taps to 1.</p>
-<p><b>Not known yet:</b> whether AniList empties a finish date that was empty before. It needs a short test on a real list, with the owner’s yes.</p>
+<p><b>Tried on a real list:</b> “Completed” set a finish date by itself, and Undo emptied it again, in one write. The posts in AniList’s activity feed stay.</p>
 <p><b>Found by:</b> read what a wrong tap costs → a write leaves 0.25 s after the tap, too soon to stop it → so Undo writes the old values back.</p></div></main></body></html>
