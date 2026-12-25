@@ -18,6 +18,10 @@ export const routes: Routes = [
     loadComponent: () => import('./features/settings/settings.page').then((m) => m.SettingsPage),
   },
   {
+    path: 'anime/:id',
+    loadComponent: () => import('./features/details/details.page').then((m) => m.DetailsPage),
+  },
+  {
     path: '',
     redirectTo: 'home',
     pathMatch: 'full',

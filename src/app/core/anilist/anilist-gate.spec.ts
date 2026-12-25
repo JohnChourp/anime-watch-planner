@@ -81,6 +81,26 @@ describe('AniListGate', () => {
     expect(slept).toEqual([52_000]);
   });
 
+  it('says so at once to a call that joins the queue behind one that waits, and to no other (B1.2)', async () => {
+    const { gate, fn, at } = setup([
+      { status: 429, retryAfter: 30 },
+      { status: 200 },
+      { status: 200 },
+      { status: 200 },
+    ]);
+    await gate.send(fn, 'a', {});
+    const waits: string[] = [];
+    const first = gate.send(fn, 'b', {}, { onWait: (s) => waits.push(`b ${s}`) });
+    const second = gate.send(fn, 'c', {}, { onWait: (s) => waits.push(`c ${s}`) });
+    expect(waits).toEqual(['c 30']); // `b` hears it when its turn comes, a moment later.
+    await Promise.all([first, second]);
+    expect(waits).toEqual(['c 30', 'b 30']); // `c` has nothing left to wait for.
+    expect(at()).toBe(1_030_000);
+    const free = gate.send(fn, 'd', {}, { onWait: (s) => waits.push(`d ${s}`) });
+    await free;
+    expect(waits).toHaveLength(2);
+  });
+
   it('reads an empty X-RateLimit-Remaining as no value', async () => {
     const { gate, slept } = setup([]);
     const empty = (async () =>

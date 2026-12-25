@@ -117,7 +117,7 @@ function sortValue(entry: ListEntry, order: SortOrder): number {
 }
 
 /** "29 Sep 2023", "Sep 2023" or "2023": only what AniList knows. */
-function airedLabel(date: ListDate | null | undefined): string | null {
+export function airedLabel(date: ListDate | null | undefined): string | null {
   const [year, month, day] = parts(date);
   if (!year) return null;
   if (!month) return `${year}`;

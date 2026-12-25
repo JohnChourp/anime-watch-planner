@@ -236,6 +236,11 @@ for (const [mode, min] of [
       });
     await expect.poll(covered, 'px of the typed text under the clear button').toBeLessThanOrEqual(0);
 
+    await page.goto(`/anime/1?ionic:mode=${mode}`);
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Score 10' })).toBeVisible();
+    expect(await smallControls(page, min)).toEqual([]);
+
     await page.goto(`/next?ionic:mode=${mode}`);
     const main = page.getByRole('article', { name: 'Main pick' });
     await expect(main).toBeVisible();
@@ -264,6 +269,14 @@ for (const [colorScheme, background] of [
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the page of an anime reads well in ${colorScheme} (B1.2)`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await page.goto('/anime/1');
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    const background = colorScheme === 'light' ? [255, 255, 255] : [18, 18, 18];
+    expect(await paleTexts(page, 'app-details ion-content', background)).toEqual([]);
+  });
+
   test(`the list and its two sheets read well in ${colorScheme} (B1.3, B1.5)`, async ({ page }) => {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     await page.goto('/');

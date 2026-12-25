@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, output } from '@angular/core';
+import { Router } from '@angular/router';
 import { AlertController, IonSpinner, ModalController } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth/auth.service';
@@ -17,7 +18,8 @@ import { SwipeRowComponent } from './swipe-row.component';
 
 /**
  * One anime of the list (task 4.2): cover, title, episodes and +1. Open, it also shows -1, the six statuses
- * and the score (B1.1). Its top row can be swiped: right for +1, left for the six statuses (B1.5).
+ * and the score (B1.1). Its top row can be swiped: right for +1, left for the six statuses (B1.5). The cover opens the
+ * anime's own page (B1.2), which has the same card without that row.
  * Its own component so the list screen and later pages share one card and one style budget.
  */
 @Component({
@@ -36,6 +38,8 @@ export class AnimeCardComponent {
   /** "Air date: 29 Sep 2023": the value the tab is sorted by (B1.3). Empty in title order and in the search. */
   readonly sortedBy = input('');
   readonly open = input(false);
+  /** On the anime's own page (B1.2): the page shows the cover and the title, so the card has only its controls. */
+  readonly onPage = input(false);
   /** Device time for "Ep 8 in 2d 4h" (B2.1): the list screen moves it on each minute. */
   readonly now = input(Date.now());
   readonly toggled = output();
@@ -46,6 +50,7 @@ export class AnimeCardComponent {
   private readonly modals = inject(ModalController);
   private readonly undo = inject(UndoService);
   private readonly haptics = inject(HapticsService);
+  private readonly router = inject(Router);
   private readonly card = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   /** True while the last-episode question is open or its write is on its way (task 4.5). */
   private asking = false;
@@ -73,6 +78,11 @@ export class AnimeCardComponent {
   protected canStep(progress: number): boolean {
     const episodes = this.entry().media.episodes;
     return progress >= 0 && (episodes == null || progress <= episodes);
+  }
+
+  /** The anime's own page (B1.2, decision Α1). */
+  protected openPage(): void {
+    void this.router.navigate(['/anime', this.entry().media.id]);
   }
 
   /**

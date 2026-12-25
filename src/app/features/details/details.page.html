@@ -1,0 +1,71 @@
+<ion-header [translucent]="true">
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/home" text="List"></ion-back-button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  @if (entry(); as entry) {
+  <article class="anime">
+    <header>
+      @if (entry.media.cover) {
+      <img class="cover" [src]="entry.media.cover" alt="" width="120" height="170" />
+      } @else {
+      <span class="cover" aria-hidden="true"></span>
+      }
+      <div>
+        <h1 appScreenTitle>{{ title() }}</h1>
+        @for (line of headLines(); track $index) {
+        <p>{{ line }}</p>
+        }
+      </div>
+    </header>
+
+    <h2>Summary</h2>
+    <section #box class="summary" tabindex="-1">
+      @if (summary(); as summary) {
+      <p #text class="text" [class.whole]="whole()">{{ whole() ? summary : firstLines() }}</p>
+      @if (long()) {
+      <button type="button" (click)="whole.set(!whole())">{{ whole() ? 'Less' : 'More' }}</button>
+      } } @else if (state()?.state === 'done') {
+      <p class="hint">AniList has no summary for this anime.</p>
+      } @else if (message(); as message) {
+      <p class="hint" role="status">
+        @if (state()?.state === 'loading') {
+        <ion-spinner name="crescent" aria-hidden="true"></ion-spinner>
+        } {{ message }}
+      </p>
+      @if (state()?.state === 'error') {
+      <button type="button" (click)="load(); box.focus()">Try again</button>
+      } }
+    </section>
+
+    <h2>About</h2>
+    <dl>
+      @for (fact of facts(); track fact.name) {
+      <div>
+        <dt>{{ fact.name }}</dt>
+        <dd>{{ fact.value }}</dd>
+      </div>
+      }
+    </dl>
+
+    <h2>Your list</h2>
+    @if (dates(); as dates) {
+    <p class="dates">{{ dates }}</p>
+    }
+    <app-anime-card [entry]="entry" [title]="title()" [open]="true" [onPage]="true" [now]="now()" />
+
+    @if (demo()) {
+    <p class="credit">This anime is made up for the demo.</p>
+    } @else {
+    <ion-button class="outside" fill="outline" expand="block" (click)="openAniList()">Open in AniList</ion-button>
+    <p class="credit">Data and cover from AniList.</p>
+    }
+  </article>
+  } @else {
+  <p class="hint missing">{{ missing() }}</p>
+  }
+</ion-content>

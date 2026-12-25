@@ -3,6 +3,7 @@ import { fetchViewer } from '../auth/anilist-viewer';
 import {
   addEntry,
   fetchChanges,
+  fetchDetails,
   fetchList,
   saveProgress,
   saveScore,
@@ -18,6 +19,7 @@ import { demoAniList } from './demo-anilist';
 import { DEMO_TOKEN, DEMO_VIEWER } from './demo-session';
 
 const list = () => fetchList(DEMO_TOKEN, DEMO_VIEWER.id, anilistFetch);
+const found = (words: string) => searchAnime(DEMO_TOKEN, words, anilistFetch);
 const byTitle = async (title: string) => (await list()).find(({ media }) => media.title.english === title)!;
 
 describe('the demo (6.4 Β)', () => {
@@ -101,6 +103,17 @@ describe('the demo (6.4 Β)', () => {
     expect(names(view.coming)).toEqual(['Foxfire Observatory']);
     expect(view.airing.map(({ media }) => media.title.english)).toEqual(['Midnight Ramen Detectives']);
     expect(names(view.cleanup)).toEqual(['Lantern Harbor: Recollections']);
+  });
+
+  it('has a summary, a studio and an end date for the page of each anime (B1.2)', async () => {
+    for (const { media } of [...(await list()), ...(await found('')).map((item) => ({ media: item }))]) {
+      const { summary, studios, endDate } = await fetchDetails(DEMO_TOKEN, media.id, anilistFetch);
+      expect(summary, media.title.english!).toMatch(/^\S[^<]+\S$/);
+      expect(studios).toEqual(['Demo Studio']);
+      expect(!!endDate?.year).toBe(media.status === 'FINISHED');
+    }
+    await expect(fetchDetails(DEMO_TOKEN, 999, anilistFetch)).rejects.toThrow();
+    expect(network).not.toHaveBeenCalled();
   });
 
   it('draws its covers itself', async () => {
