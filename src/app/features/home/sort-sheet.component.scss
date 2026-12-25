@@ -89,9 +89,11 @@ label {
   margin-top: var(--app-space-3);
 }
 
+// Safari on iOS ignores the least height of a select: it was 42 pt there. The larger of the two holds with large text.
 select {
   flex: 1;
   min-width: 0;
+  height: max(var(--app-touch-min), 2.6em);
 }
 
 .problem {
