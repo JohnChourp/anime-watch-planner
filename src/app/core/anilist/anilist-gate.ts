@@ -11,7 +11,10 @@ const RESERVE = 2;
 export interface GateOptions {
   /** On 429, wait and try once more (only for what the user asked for, such as pull-to-refresh). */
   retry?: boolean;
-  /** Called with the wait in whole seconds before this call waits (a 429 just before, or its own retry). */
+  /**
+   * Called with the wait in whole seconds before this call waits (a 429 just before, or its own retry), and also when it
+   * joins the queue behind a call that waits.
+   */
   onWait?: (seconds: number) => void;
 }
 
@@ -26,6 +29,8 @@ export class AniListGate {
   private queue: Promise<unknown> = Promise.resolve();
   /** Device time (ms) before which no call is sent. */
   private blockedUntil = 0;
+  /** Calls sent here and not answered yet. */
+  private pending = 0;
 
   constructor(
     private readonly clock: () => number = () => Date.now(),
@@ -36,11 +41,15 @@ export class AniListGate {
   reset(): void {
     this.queue = Promise.resolve();
     this.blockedUntil = 0;
+    this.pending = 0;
   }
 
   send(fetchFn: typeof fetch, url: string, init: RequestInit, options: GateOptions = {}): Promise<Response> {
     if (isDemoCall(init)) return fetchFn(url, init); // The demo has no limit to respect (6.4 Β).
-    const next = this.queue.then(() => this.sendNow(fetchFn, url, init, options));
+    // Behind a call that waits, this one waits too: its user hears it now, not when its turn comes (B1.2).
+    if (this.pending > 0) this.tellWait(options);
+    this.pending++;
+    const next = this.queue.then(() => this.sendNow(fetchFn, url, init, options)).finally(() => this.pending--);
     this.queue = next.catch(() => undefined);
     return next;
   }
@@ -63,11 +72,15 @@ export class AniListGate {
   }
 
   private async waitIfBlocked(options: GateOptions): Promise<void> {
+    const wait = this.tellWait(options);
+    if (wait > 0) await this.sleep(wait);
+  }
+
+  /** How long a call would wait now, in ms. Tells it when that is more than nothing. */
+  private tellWait(options: GateOptions): number {
     const wait = Math.min(this.blockedUntil - this.clock(), MAX_WAIT_MS);
-    if (wait > 0) {
-      options.onWait?.(Math.ceil(wait / 1000));
-      await this.sleep(wait);
-    }
+    if (wait > 0) options.onWait?.(Math.ceil(wait / 1000));
+    return wait;
   }
 
   /** Blocks the next calls until the reset when AniList answered 429 or the minute's calls are almost used up. */

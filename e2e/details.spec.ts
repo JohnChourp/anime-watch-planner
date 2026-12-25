@@ -34,7 +34,7 @@ const LONG = `${'The ship comes in with nobody on board and every lamp still bur
 
 /** AniList with `entries`. `asked` has the ids of the details it was asked for; while `offline` it is not there. */
 async function open(page: Page, entries: ReturnType<typeof entry>[], summaries: Record<number, string> = {}) {
-  const anilist = { asked: [] as number[], writes: [] as object[], offline: false, delay: 0 };
+  const anilist = { asked: [] as number[], writes: [] as object[], offline: false, ended: false, delay: 0 };
   await page.addInitScript(() => {
     localStorage.setItem(
       'capacitor-storage_anilist.token',
@@ -45,6 +45,7 @@ async function open(page: Page, entries: ReturnType<typeof entry>[], summaries: 
     const { query, variables } = route.request().postDataJSON();
     if (query.includes('Media(id')) anilist.asked.push(variables.id);
     if (anilist.offline) return route.abort('internetdisconnected');
+    if (anilist.ended) return route.fulfill({ status: 401, json: {} });
     if (query.includes('Viewer')) return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
     if (query.includes('Media(id')) {
       if (anilist.delay) await page.waitForTimeout(anilist.delay);
@@ -159,6 +160,26 @@ test('without a connection the page has what the phone has, and asks again only 
   await expect(summary(page)).toBeFocused(); // The button goes away, and a screen reader would lose its place.
   await expect(summary(page)).toContainText('every lamp still burning');
   expect(anilist.asked).toEqual([1, 1]);
+});
+
+test('the strip between the cover and the title opens the card, as before', async ({ page }) => {
+  await open(page, [entry(1, 'Alpha')]);
+  const box = (await cover(page, 'Alpha').boundingBox())!;
+  await page.mouse.click(box.x + box.width + 6, box.y + box.height / 2);
+  await expect(page.locator('.card-main')).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('an ended session is said on the page, not that the anime is missing', async ({ page }) => {
+  const movie = entry(1, 'Alpha');
+  movie.media.episodes = 1;
+  const anilist = await open(page, [movie, entry(2, 'Bravo')]);
+  await cover(page, 'Alpha').click();
+  await expect(details(page).getByText('0 / 1 episode', { exact: true })).toBeVisible();
+  await back(page).click();
+  await expect(details(page)).toHaveCount(0);
+  anilist.ended = true;
+  await cover(page, 'Bravo').click();
+  await expect(details(page).getByText('Your AniList session has ended. Please sign in again.')).toBeVisible();
 });
 
 test('its buttons are those of the open card, with Undo, and the list has the change', async ({ page }) => {

@@ -62,11 +62,13 @@ button {
   border: 0;
 }
 
-// As high as the cover, so a tap beside a short title still opens the card.
+// As high as the cover and right beside it, so a tap next to a short title still opens the card.
 .card-main {
   flex: 1;
   align-self: stretch;
   min-width: 0;
+  margin-inline-start: calc(-1 * var(--app-space-3));
+  padding-inline-start: var(--app-space-3);
   text-align: start;
 }
 

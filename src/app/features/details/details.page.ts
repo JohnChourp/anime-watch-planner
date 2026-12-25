@@ -79,8 +79,17 @@ export class DetailsPage {
     const media = this.entry()?.media;
     if (!media) return [];
     const { romaji } = media.title;
-    return [romaji === this.title() ? '' : romaji, sizeLabel(media), seasonLabel(media)].filter(Boolean);
+    // "NARUTO" under "Naruto" is no other title.
+    const same = romaji?.toLowerCase() === this.title().toLowerCase();
+    return [same ? '' : romaji, sizeLabel(media), seasonLabel(media)].filter(Boolean);
   });
+
+  /** Why there is no anime to show. Without a list the sign-in may have ended, and it says so. */
+  protected readonly missing = computed(() =>
+    this.list.entries()
+      ? 'This anime is not in your list now.'
+      : (this.auth.message() ?? 'Your list is not on this device yet.'),
+  );
 
   protected readonly state = computed(() => this.details.known().get(this.mediaId));
   private readonly loaded = computed(() => {
@@ -131,7 +140,11 @@ export class DetailsPage {
 
   constructor() {
     const timer = setInterval(() => this.clock.set(Date.now()), 60_000);
-    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    const closed = this.details.watch(this.mediaId);
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(timer);
+      closed();
+    });
     // Once, when the page opens: a change of the entry must not send a failed call again.
     const listed = computed(() => !!this.entry());
     effect(() => {
@@ -162,7 +175,8 @@ export class DetailsPage {
   /** "29 Sep 2023 – 22 Mar 2024"; one date for a movie, and while the end is not known. */
   private aired({ startDate }: Media): string | null {
     const [start, end] = [airedLabel(startDate), airedLabel(this.loaded()?.endDate)];
-    return start && end && start !== end ? `${start} – ${end}` : (start ?? end);
+    if (!start) return end && `until ${end}`;
+    return end && end !== start ? `${start} – ${end}` : start;
   }
 }
 

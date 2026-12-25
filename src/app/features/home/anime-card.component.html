@@ -84,7 +84,7 @@
       @if (onPage()) {
         <span class="card-text count">
           <span>
-            {{ progressLabel() }} episodes
+            {{ progressLabel() }} {{ entry().media.episodes === 1 ? 'episode' : 'episodes' }}
             @if (nextEpisode()?.isNew) {
               <span class="new">New</span>
             }
@@ -130,7 +130,7 @@
     <app-score-picker [score]="list.shownScore(entry())" [disabled]="!auth.viewer()" (picked)="chooseScore($event)" />
     <p class="feedback" role="status">
       @if (!auth.viewer()) {
-        Reconnect, then pull down to refresh before changing this title.
+        Reconnect, then pull down {{ onPage() ? 'on your list ' : '' }}to refresh before changing this title.
       } @else if (edit && !edit.problem && (edit.pending || !scoreEdit?.pending)) {
         {{ edit.message }}
       } @else if (scoreEdit && !scoreEdit.problem) {

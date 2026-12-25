@@ -40,6 +40,7 @@ describe('DetailsService (B1.2)', () => {
       providers: [{ provide: AuthService, useValue: { accessToken: () => token, expire } }],
     });
     service = TestBed.inject(DetailsService);
+    for (const id of [1, 2, 154587]) service.watch(id);
   });
 
   it('asks AniList once for each anime, also when two opens come together', async () => {
@@ -88,6 +89,45 @@ describe('DetailsService (B1.2)', () => {
       vi.useRealTimers();
     }
     expect(known(2)).toMatchObject({ state: 'done' });
+  });
+
+  it('does not send the read of a page that was closed while it waited, and asks for it when the page opens again', async () => {
+    useReply(() => new Response('{}', { status: 429, headers: { 'Retry-After': '5' } }));
+    await service.load(1);
+    sent.length = 0;
+    useReply((id) => answer(id));
+    vi.useFakeTimers();
+    try {
+      const closed = service.watch(7);
+      const stillLeaving = service.watch(8);
+      const loading = [service.load(7), service.load(8)];
+      await vi.advanceTimersByTimeAsync(0);
+      expect(known(8)).toEqual({ state: 'loading', message: 'AniList is busy. Waiting 5 s…' });
+      closed();
+      service.watch(8);
+      stillLeaving();
+      await vi.advanceTimersByTimeAsync(5000);
+      await Promise.all(loading);
+      expect(sent.map(({ variables }) => variables)).toEqual([{ id: 8 }]);
+      expect(known(7)).toBeUndefined();
+      service.watch(7);
+      await service.load(7);
+      expect(known(7)).toMatchObject({ state: 'done' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the answer of a call that was already sent when its page closed', async () => {
+    let arrive = (_: Response) => undefined as void;
+    useReply(() => new Promise<Response>((resolve) => (arrive = resolve)));
+    const closed = service.watch(7);
+    const loading = service.load(7);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    closed();
+    arrive(answer(7));
+    await loading;
+    expect(known(7)).toMatchObject({ state: 'done' });
   });
 
   it('takes no answer for another anime, and an anime without a summary is no error', async () => {

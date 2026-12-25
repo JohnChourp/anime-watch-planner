@@ -63,7 +63,9 @@ describe('DetailsPage (B1.2)', () => {
       canSelectStatus: () => true,
     };
     const known = signal(new Map(state ? [[1, state]] : []));
-    const details = { known, load: vi.fn(async () => undefined) };
+    const closed = vi.fn();
+    const details = { known, load: vi.fn(async () => undefined), watch: vi.fn(() => closed) };
+    const message = signal<string | null>(null);
     const marks = signal<Map<number, string> | null>(null);
     TestBed.configureTestingModule({
       providers: [
@@ -71,7 +73,7 @@ describe('DetailsPage (B1.2)', () => {
         { provide: ListService, useValue: list },
         { provide: DetailsService, useValue: details },
         { provide: ContentMarksService, useValue: { marks } },
-        { provide: AuthService, useValue: { viewer: signal({ id: viewer, name: 'me' }) } },
+        { provide: AuthService, useValue: { viewer: signal({ id: viewer, name: 'me' }), message } },
         { provide: AlertController, useValue: {} },
         { provide: ModalController, useValue: {} },
       ],
@@ -86,7 +88,7 @@ describe('DetailsPage (B1.2)', () => {
     const facts = () => Object.fromEntries(texts('dt').map((name, i) => [name, texts('dd')[i]]));
     const button = (name: string) =>
       [...element.querySelectorAll<HTMLElement>('button, ion-button')].find((b) => b.textContent?.trim() === name);
-    return { fixture, list, details, known, marks, texts, facts, button };
+    return { fixture, list, details, closed, message, known, marks, texts, facts, button };
   }
 
   it('shows at once what the phone has, and the rest when AniList answers', () => {
@@ -119,6 +121,22 @@ describe('DetailsPage (B1.2)', () => {
     expect(details.load).toHaveBeenCalledTimes(1);
     button('Try again')!.click();
     expect(details.load).toHaveBeenCalledTimes(2);
+  });
+
+  it('says a title once when only its capitals differ, and an end without a start as an end', () => {
+    const old = entry(1, { title: { romaji: 'NARUTO', english: 'Naruto' }, startDate: null, seasonYear: 2002 });
+    const { texts, facts } = setUp([old], { state: done() });
+    expect(texts('h1')).toEqual(['Naruto']);
+    expect(texts('header p')[0]).toBe('TV · 28 episodes · 24 min');
+    expect(facts()['Air date']).toBe('until 22 Mar 2024');
+  });
+
+  it('tells the service when it closes', () => {
+    const { fixture, details, closed } = setUp([entry(1)]);
+    expect(details.watch).toHaveBeenCalledExactlyOnceWith(1);
+    expect(closed).not.toHaveBeenCalled();
+    fixture.destroy();
+    expect(closed).toHaveBeenCalledOnce();
   });
 
   it('leaves out what AniList does not know', () => {
@@ -175,8 +193,12 @@ describe('DetailsPage (B1.2)', () => {
     expect(setUp([entry(1)], { viewer: DEMO_VIEWER.id }).button('Open in AniList')).toBeUndefined();
   });
 
-  it('asks AniList for nothing when the anime is not in the list', () => {
-    const { list, details, texts } = setUp(null);
+  it('asks AniList for nothing when the anime is not in the list, and says why it is not there', () => {
+    const { list, details, message, texts } = setUp(null);
+    expect(texts('ion-content')).toEqual(['Your list is not on this device yet.']);
+    message.set('Your AniList session has ended. Please sign in again.');
+    expect(texts('ion-content')).toEqual(['Your AniList session has ended. Please sign in again.']);
+    list.entries.set([entry(2)]);
     expect(texts('ion-content')).toEqual(['This anime is not in your list now.']);
     expect(details.load).not.toHaveBeenCalled();
     list.entries.set([entry(1)]);
