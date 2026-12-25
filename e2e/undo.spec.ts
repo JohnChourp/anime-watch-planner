@@ -33,7 +33,7 @@ const entry = (n: number, title: string, values: object = {}) => ({
 
 /** AniList with `entries`; `writes` is what the app sends. While `broken`, it saves nothing. */
 async function open(page: Page, entries: ReturnType<typeof entry>[]) {
-  const anilist = { writes: [] as object[], broken: false };
+  const anilist = { writes: [] as object[], broken: false, delay: 0 };
   await page.addInitScript(() => {
     localStorage.setItem(
       'capacitor-storage_anilist.token',
@@ -45,6 +45,7 @@ async function open(page: Page, entries: ReturnType<typeof entry>[]) {
     if (query.includes('Viewer')) return route.fulfill({ json: { data: { Viewer: { id: 5, name: 'Demo' } } } });
     if (query.includes('SaveMediaListEntry')) {
       if (anilist.broken) return route.fulfill({ status: 503, json: {} });
+      if (anilist.delay) await page.waitForTimeout(anilist.delay);
       const { id, scoreRaw, ...fields } = variables;
       anilist.writes.push(variables);
       const saved = entries.find((item) => item.id === id)!;
@@ -113,7 +114,15 @@ test('a "Completed" and its score go back together, and the card to its old plac
   expect(anilist.writes).toEqual([
     { id: 200, progress: 12, status: 'COMPLETED' },
     { id: 200, scoreRaw: 80 },
-    { id: 200, progress: 11, status: 'CURRENT', completedAt: NONE, scoreRaw: 0 },
+    {
+      id: 200,
+      progress: 11,
+      status: 'CURRENT',
+      repeat: 0,
+      startedAt: { year: 2026, month: 3, day: 1 },
+      completedAt: NONE,
+      scoreRaw: 0,
+    },
   ]);
 });
 
@@ -180,6 +189,44 @@ test('stands above a card tapped at the bottom of the screen, so the next quick 
   const below = await box();
   expect(below.y).toBeGreaterThan(higher.y + higher.height);
   expect(below.y + below.height).toBeGreaterThan(screen - 20);
+});
+
+test('Back still closes a window that was opened before the message came', async ({ page }) => {
+  await open(page, [entry(1, 'Alpha')]);
+  await page.unroute('https://graphql.anilist.co/**');
+  let answer = () => {};
+  const asked = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('https://graphql.anilist.co/**', async (route) => {
+    await asked;
+    await route.fulfill({ json: { data: { SaveMediaListEntry: entry(1, 'Alpha', { progress: 6 }) } } });
+  });
+  await plusOne(page, 'Alpha').click();
+  await page.getByRole('button', { name: 'Sort & filter' }).click();
+  const sheet = page.locator('app-sort-sheet');
+  await expect(sheet.getByRole('heading', { name: 'Sort & filter' })).toBeFocused();
+  answer();
+  await expect(message(page)).toHaveCount(1);
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Escape'); // In Chrome it goes the way of Android's Back button.
+  await expect(sheet).toBeHidden({ timeout: 2000 });
+  await expect(undo(page)).toBeVisible();
+});
+
+test('a +1 while Undo of "Completed" is on its way asks about the last episode again', async ({ page }) => {
+  const anilist = await open(page, [entry(1, 'Alpha', { progress: 11, score: 7 })]);
+  await page.getByRole('searchbox', { name: 'Search your list' }).fill('alpha');
+  await plusOne(page, 'Alpha').click();
+  const question = page.locator('ion-alert').filter({ hasText: 'Mark as Completed?' });
+  await question.getByRole('button', { name: 'Completed' }).click();
+  await expect(question).toHaveCount(0);
+  await expect(undo(page)).toBeVisible();
+  anilist.delay = 1500;
+  await undo(page).click();
+  await expect(page.getByText('11 / 12')).toBeVisible();
+  await plusOne(page, 'Alpha').click();
+  await expect(question).toBeVisible();
+  await question.getByRole('button', { name: 'Not now' }).click();
+  await expect.poll(() => anilist.writes.at(-1)).toEqual({ id: 100, progress: 12, status: 'CURRENT' });
 });
 
 test('an Undo that fails says so on the card, and for a status in a window too', async ({ page }) => {

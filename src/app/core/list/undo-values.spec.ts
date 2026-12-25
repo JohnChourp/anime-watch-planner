@@ -26,12 +26,27 @@ describe('valuesBefore', () => {
 
   it('is every value the change altered, and no other', () => {
     expect(valuesBefore([write({}, { progress: 10 })], 9)).toEqual({ progress: 9 });
-    expect(valuesBefore([write({}, { status: 'PAUSED' }, 'status')])).toEqual({ status: 'CURRENT' });
     expect(valuesBefore([write({ score: 6 }, { score: 8 }, 'score')])).toEqual({ score: 6 });
+    expect(valuesBefore([write({}, { progress: 10, startedAt: day(25) })], 9)).toEqual({
+      progress: 9,
+      startedAt: day(1),
+    });
+  });
+
+  it('is the dates and the rewatches too when a status goes back, as AniList fills them in with one', () => {
+    const rest = { repeat: 0, startedAt: day(1), completedAt: none };
+    expect(valuesBefore([write({}, { status: 'PAUSED' }, 'status')])).toEqual({ status: 'CURRENT', ...rest });
     expect(valuesBefore([write({}, { status: 'COMPLETED', progress: 12, completedAt: day(25) }, 'status')])).toEqual({
       status: 'CURRENT',
       progress: 9,
-      completedAt: none,
+      ...rest,
+    });
+    const finished = { status: 'COMPLETED' as const, progress: 12, repeat: 1, completedAt: day(2) };
+    expect(valuesBefore([write(finished, { status: 'DROPPED' }, 'status')])).toEqual({
+      status: 'COMPLETED',
+      repeat: 1,
+      startedAt: day(1),
+      completedAt: day(2),
     });
   });
 
@@ -46,6 +61,8 @@ describe('valuesBefore', () => {
     expect(valuesBefore([completed, scored], 11)).toEqual({
       progress: 11,
       status: 'CURRENT',
+      repeat: 0,
+      startedAt: day(1),
       completedAt: none,
       score: 0,
     });
@@ -67,7 +84,9 @@ describe('valuesBefore', () => {
     expect(valuesBefore([write(planned, { status: 'CURRENT', progress: 1, startedAt: day(25) })], 0)).toEqual({
       progress: 0,
       status: 'PLANNING',
+      repeat: 0,
       startedAt: none,
+      completedAt: none,
     });
   });
 
@@ -95,7 +114,7 @@ describe('valuesBefore', () => {
   it('leaves out a date the device does not know', () => {
     const old = { startedAt: undefined, completedAt: undefined };
     const done = { status: 'COMPLETED' as const, progress: 12, startedAt: day(25), completedAt: day(25) };
-    expect(valuesBefore([write(old, done)], 9)).toEqual({ progress: 9, status: 'CURRENT' });
+    expect(valuesBefore([write(old, done)], 9)).toEqual({ progress: 9, status: 'CURRENT', repeat: 0 });
     expect(Object.keys(valuesBefore([write({ ...old, progress: 12 }, { progress: 11 })], 12)!)).toEqual([
       'progress',
       'status',

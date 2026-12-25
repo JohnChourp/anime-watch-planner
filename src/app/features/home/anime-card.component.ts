@@ -47,6 +47,10 @@ export class AnimeCardComponent {
   private asking = false;
   protected readonly statuses = STATUS_CHOICES;
   protected readonly progress = computed(() => this.list.shownProgress(this.entry()));
+  /** The status on its way, or the one AniList confirmed: an Undo can be putting the one before "Completed" back. */
+  private readonly status = computed(
+    () => this.list.statusEdits().get(this.entry().id)?.pending ?? this.entry().status,
+  );
   protected readonly progressLabel = computed(() => `${this.progress()} / ${this.entry().media.episodes ?? '?'}`);
   /** When the next episode airs, for a show watched while it airs (B2.1); no AniList call. */
   protected readonly nextEpisode = computed(() =>
@@ -73,7 +77,7 @@ export class AnimeCardComponent {
     const entry = this.entry();
     const progress = this.progress() + 1;
     if (!this.canStep(progress)) return;
-    if (progress !== entry.media.episodes || entry.status === 'COMPLETED' || entry.status === 'REPEATING') {
+    if (progress !== entry.media.episodes || this.status() === 'COMPLETED' || this.status() === 'REPEATING') {
       await this.step(progress);
       return;
     }
@@ -103,12 +107,12 @@ export class AnimeCardComponent {
 
   protected async chooseStatus(status: ListStatus): Promise<void> {
     const change = (onSaved: OnSaved) => this.list.changeStatus(this.entry().id, status, onSaved);
-    await this.undo.track(this.title(), change);
+    await this.undo.track(this.title(), change, { card: this.card });
   }
 
   protected async chooseScore(score: number): Promise<void> {
     const change = (onSaved: OnSaved) => this.list.changeScore(this.entry().id, score, onSaved);
-    await this.undo.track(this.title(), change);
+    await this.undo.track(this.title(), change, { card: this.card });
   }
 
   private async askLastEpisode(entry: ListEntry, progress: number, onSaved: OnSaved): Promise<void> {
@@ -123,7 +127,7 @@ export class AnimeCardComponent {
     });
     await alert.present();
     const { role } = await alert.onDidDismiss();
-    const kept = this.entry().status;
+    const kept = this.status();
     const status = role === 'confirm' ? 'COMPLETED' : kept;
     const saved = await this.list.changeProgress(entry.id, progress, status, onSaved);
     const latest = this.list.entries()?.find((item) => item.id === entry.id);

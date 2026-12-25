@@ -14,6 +14,6 @@
 <div class="flow"><div class="box  s" style="--i:19"><b>A +1 that failed</b><small>then a status that is saved</small></div><span class="arr">→</span><div class="box add s" style="--i:20"><b>NEW · Each error stays</b><small>until its own value is saved</small></div><span class="arr">→</span><div class="box ok s" style="--i:21"><b>You know what is missing</b><small>the other way round too</small></div></div></section></div>
 <div class="notes"><p><b>Logic:</b> Undo comes only after AniList has saved the change, and closes at the next one. If a refresh shows that the title changed elsewhere, it writes nothing over it.</p>
 <p><b>Architecture:</b> the same queue and the same path to AniList as the buttons. New: one small service for the message. No server, no new package, no new file.</p>
-<p><b>Cost and speed:</b> one AniList write for each Undo, as a correction by hand costs; two only when AniList completes a title by itself at its last episode. A wrong +1: from 2 taps to 1.</p>
+<p><b>Cost and speed:</b> one AniList write for each Undo, as a correction by hand costs; two only when AniList does not take all of it at once. A wrong +1: from 2 taps to 1.</p>
 <p><b>Not known yet:</b> whether AniList empties a finish date that was empty before. It needs a short test on a real list, with the owner’s yes.</p>
 <p><b>Found by:</b> read what a wrong tap costs → a write leaves 0.25 s after the tap, too soon to stop it → so Undo writes the old values back.</p></div></main></body></html>

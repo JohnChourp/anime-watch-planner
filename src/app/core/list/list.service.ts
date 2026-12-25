@@ -560,7 +560,8 @@ export class ListService {
   /**
    * Undo (B1.6): puts back the values one change altered, in one write through the same queue and gate. `after` is the
    * entry as that change left it: when it has other values by now, nothing is sent. A newer tap does not cancel this
-   * write, as it sets only one of the values; its own write follows. `problem` is for the user, on the card too.
+   * write, as it sets only one of the values; its own write follows. What AniList did not take is written once more.
+   * `problem` is for the user, on the card too.
    */
   async restore(after: ListEntry, old: Partial<EntryValues>): Promise<{ done: boolean; problem?: string }> {
     const userId = this.auth.viewer()?.id;
@@ -576,19 +577,16 @@ export class ListService {
       this.auth.status() === 'signedIn' &&
       this.auth.viewer()?.id === userId &&
       this.auth.accessToken() === token;
-    // It shows on the card as a change of the first of these values: the episodes, the status or the score.
-    let edit: StatusEdit | ProgressEdit | undefined;
-    const note = (message: string, problem = false) => {
-      const common = { mediaId, message, problem };
-      if (old.progress !== undefined) {
-        this.setProgressEdit(id, (edit = { ...common, pending: problem ? null : old.progress }));
-      } else if (old.status) {
-        this.setStatusEdit(id, (edit = { ...common, pending: problem ? null : old.status }));
-      } else {
-        this.setScoreEdit(id, (edit = { ...common, pending: problem ? null : (old.score ?? null) }));
-      }
+    /** On its way, the card shows each value as it will be again, until a newer tap on the same value. */
+    const show = (message: string) => {
+      const edit = { mediaId, message };
+      if (old.progress !== undefined) this.setProgressEdit(id, { ...edit, pending: old.progress });
+      if (old.status) this.setStatusEdit(id, { ...edit, pending: old.status });
+      if (old.score !== undefined) this.setScoreEdit(id, { ...edit, pending: old.score });
+      return this.editsOf(id);
     };
-    note(`Saving to ${this.place()}…`);
+    let shown = show(`Saving to ${this.place()}…`);
+    const untouched = () => this.editsOf(id).every((edit, i) => edit === shown[i]);
     let done = false;
     let problem: string | undefined;
     // Counted as a read: until it ends, a tap on the value shown now cannot be taken as "nothing to change".
@@ -601,6 +599,7 @@ export class ListService {
       }
       const wasMarked = this.store.needsRefresh;
       let storageBlocked = false;
+      let partly = false;
       const send: typeof fetch = async (url, init) => {
         if (!sameSession()) throw new Error('Undo cancelled.');
         try {
@@ -615,11 +614,11 @@ export class ListService {
         if (old.score !== undefined) this.unconfirmedScores.add(mediaId);
         return this.fetchFn(url, init);
       };
-      /** The status AniList answers with, once the list has the whole reply. */
+      /** Whether AniList's reply has all the old values, once the list has the reply. */
       const write = async (values: Partial<EntryValues>) => {
         const confirmed = await saveValues(token, id, values, send, {
           onWait: (seconds) => {
-            if (sameSession() && this.isShown(id, edit)) note(`AniList is busy. Waiting ${seconds} s…`);
+            if (sameSession() && untouched()) shown = show(`AniList is busy. Waiting ${seconds} s…`);
           },
         });
         const cache = this.cache();
@@ -630,22 +629,15 @@ export class ListService {
         await this.save({ ...cache, entries: cache.entries.map((item) => (item.id === id ? confirmed : item)) }, [
           mediaId,
         ]);
-        return confirmed.status;
+        partly = true;
+        return sameValues(confirmed, { ...confirmed, ...old });
       };
       try {
-        const status = await write(old);
-        if (old.status && status !== old.status) {
-          // At its last episode AniList can mark the title Completed whatever it was sent (4.5): once more, without it.
-          const { status: oldStatus, repeat, startedAt, completedAt } = old;
-          const again = await write({
-            status: oldStatus,
-            ...(repeat === undefined ? {} : { repeat }),
-            ...(startedAt === undefined ? {} : { startedAt }),
-            ...(completedAt === undefined ? {} : { completedAt }),
-          });
-          if (again !== oldStatus) throw new Error('AniList did not confirm the old status.');
-        }
-        done = true;
+        // At its last episode AniList can mark the title Completed, with today's date, whatever it was sent (4.5). The
+        // other values then go once more, without the episode.
+        const { progress: _, score: __, ...rest } = old;
+        done = (await write(old)) || (await write(rest));
+        if (!done) problem = 'AniList did not take all of it back. Check the status and the dates of this title there.';
       } catch (error) {
         if (!sameSession()) return;
         if (error instanceof RateLimitedError) {
@@ -662,25 +654,32 @@ export class ListService {
           await this.auth.expire();
           return;
         }
-        problem = storageBlocked
-          ? 'Nothing was undone. Check device storage, then change it by hand.'
-          : error instanceof RateLimitedError
-            ? 'AniList is busy, so it was not undone. Change it by hand in a minute.'
-            : 'Could not confirm the undo. Check this title and change it by hand, or refresh your list.';
+        problem = partly
+          ? 'Only a part was undone. Check this title and change the rest by hand.'
+          : storageBlocked
+            ? 'Nothing was undone. Check device storage, then change it by hand.'
+            : error instanceof RateLimitedError
+              ? 'AniList is busy, so it was not undone. Change it by hand in a minute.'
+              : 'Could not confirm the undo. Check this title and change it by hand, or refresh your list.';
       }
     });
-    // A newer tap owns what the card shows now.
-    if (this.isShown(id, edit)) {
-      if (problem && sameSession()) note(problem, true);
-      else if (old.progress !== undefined) this.setProgressEdit(id, null);
-      else if (old.status) this.setStatusEdit(id, null);
-      else this.setScoreEdit(id, null);
+    // A newer tap owns what the card shows of its value now. A problem shows on the first of the old values.
+    let failed = problem && sameSession() ? { mediaId, pending: null, problem: true, message: problem } : null;
+    const [progress, status, score] = this.editsOf(id).map((edit, i) => edit === shown[i]);
+    if (old.progress !== undefined) {
+      if (progress) this.setProgressEdit(id, failed);
+      failed = null;
     }
+    if (old.status) {
+      if (status) this.setStatusEdit(id, failed);
+      failed = null;
+    }
+    if (old.score !== undefined && score) this.setScoreEdit(id, failed);
     return { done, problem };
   }
 
-  private isShown(id: number, edit: StatusEdit | ProgressEdit | undefined): boolean {
-    return [this.statusEdits(), this.progressEdits(), this.scoreEdits()].some((edits) => edits.get(id) === edit);
+  private editsOf(id: number): (ProgressEdit | StatusEdit | undefined)[] {
+    return [this.progressEdits().get(id), this.statusEdits().get(id), this.scoreEdits().get(id)];
   }
 
   /**

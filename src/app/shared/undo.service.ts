@@ -13,7 +13,7 @@ const GAP = 8;
 interface TrackOptions {
   /** The episode count the card showed before a tap on +1 or −1. */
   from?: number;
-  /** The card whose +1 or −1 was tapped. */
+  /** The card that was tapped. */
   card?: HTMLElement;
   /** Runs once the change is taken back. */
   undone?: () => Promise<unknown>;
@@ -85,8 +85,10 @@ export class UndoService {
       animated: !matchMedia('(prefers-reduced-motion: reduce)').matches,
       enterAnimation: (element: HTMLElement, { bottom }: { bottom: string }) => comeIn(element, bottom, card),
       leaveAnimation: goAway,
-      buttons: [{ text: 'Undo', handler: () => this.takeBack(offer, title, undone) }],
+      buttons: [{ text: 'Undo', handler: () => this.takeBack(offer, title, { card, undone }) }],
     });
+    // Android's Back button closes the last overlay of the page, and this one has nothing to close: windows come after it.
+    toast.parentElement?.prepend(toast);
     const offer: Offer = { after: last.after, old, toast, pressed };
     if (turn !== this.changes) {
       toast.remove();
@@ -103,15 +105,16 @@ export class UndoService {
     void offer?.toast.dismiss();
   }
 
-  private takeBack(offer: Offer, title: string, undone?: () => Promise<unknown>): void {
+  private takeBack(offer: Offer, title: string, { card, undone }: TrackOptions): void {
     if (this.offer() !== offer) return; // It is closing already: a newer change was asked for.
     this.offer.set(null);
     // The button goes away with the message, and a screen reader would lose its place (B7.3). A field stays closed.
     if (offer.pressed instanceof HTMLButtonElement) offer.pressed.focus({ preventScroll: true });
     void this.list.restore(offer.after, offer.old).then(async ({ done, problem }) => {
       if (done) await undone?.();
-      // The card says it too, but with another status it is in another tab.
-      if (!problem || !offer.old.status) return;
+      if (!problem) return;
+      // The card says it too, but with another status it is in another tab, and the user may have left its page.
+      if (!offer.old.status && card?.getClientRects().length) return;
       const alert = await this.alerts.create({ header: title, message: problem, buttons: ['OK'] });
       await alert.present();
     });
@@ -131,7 +134,7 @@ function comeIn(toast: HTMLElement, bottom: string, card?: HTMLElement): Animati
   const steps = [...(card?.querySelectorAll('.step') ?? [])];
   const cardTop = card?.getBoundingClientRect().top ?? 0;
   let place = bottom;
-  if (steps.some((step) => step.getBoundingClientRect().bottom > top) && cardTop > 3 * height) {
+  if (steps.some((step) => step.getBoundingClientRect().bottom > top) && cardTop > 2 * height) {
     place = `${cardTop - GAP - window.innerHeight}px`;
     move(place);
   }

@@ -57,6 +57,8 @@ describe('UndoService (B1.6)', () => {
   let sent: Record<string, unknown>[];
   /** AniList completes a title at its last episode, whatever status it was sent (4.5). */
   let stubborn: boolean;
+  /** AniList does not empty a date. */
+  let keepsDates: boolean;
   let fail: () => Response | null;
   let store: FakeStore;
   let list: ListService;
@@ -79,10 +81,12 @@ describe('UndoService (B1.6)', () => {
     const after = { ...before, ...given, ...(scoreRaw === undefined ? {} : { score: scoreRaw / 10 }) } as Raw;
     const atEnd = given.progress === 12 && before.progress !== 12 && (stubborn || !given.status);
     if (atEnd || (given.status === 'COMPLETED' && before.status !== 'COMPLETED')) {
-      Object.assign(after, { status: 'COMPLETED', progress: 12, completedAt: TODAY });
-      if (before.status === 'REPEATING') after.repeat = before.repeat + 1;
+      Object.assign(after, { status: 'COMPLETED', progress: 12 });
+      if (stubborn || !given.completedAt) after.completedAt = TODAY as never;
+      if (before.status === 'REPEATING' && given.repeat === undefined) after.repeat = before.repeat + 1;
     }
     if (after.startedAt?.year == null && given.progress && !given.startedAt) after.startedAt = TODAY as never;
+    if (keepsDates && after.completedAt?.year == null) after.completedAt = before.completedAt;
     anilist.set(id, after);
     return Response.json({ data: { SaveMediaListEntry: after } });
   };
@@ -105,10 +109,12 @@ describe('UndoService (B1.6)', () => {
     await list.sync(me.id);
   };
   const now = (id = 1) => list.entries()!.find((item) => item.id === id)!;
+  /** A card on the screen. */
+  const card = { getClientRects: () => [{}] } as unknown as HTMLElement;
   /** As the card does it: the count shown before the tap goes along. */
   const step = (by: 1 | -1, id = 1, status?: ListStatus) => {
     const from = list.shownProgress(now(id));
-    return undo.track(`Title ${id}`, (saved) => list.changeProgress(id, from + by, status, saved), { from });
+    return undo.track(`Title ${id}`, (saved) => list.changeProgress(id, from + by, status, saved), { from, card });
   };
   const choose = (status: ListStatus, id = 1) =>
     undo.track(`Title ${id}`, (saved) => list.changeStatus(id, status, saved));
@@ -133,6 +139,7 @@ describe('UndoService (B1.6)', () => {
     toasts = [];
     alerts = [];
     stubborn = false;
+    keepsDates = false;
     fail = () => null;
     store = new FakeStore();
     anilistGate.reset();
@@ -210,15 +217,27 @@ describe('UndoService (B1.6)', () => {
       await choose('PAUSED');
       expect(message()).toBe('Moved to Paused');
       await press();
-      expect(sent).toEqual([{ id: 1, status: 'CURRENT' }]);
+      // AniList fills in the dates and the rewatches by itself with a status, so the old ones go along.
+      expect(sent).toEqual([{ id: 1, status: 'CURRENT', repeat: 0, startedAt: MARCH, completedAt: NONE }]);
       sent = [];
       await choose('COMPLETED');
       expect(sent).toHaveLength(1);
       expect(now()).toMatchObject({ status: 'COMPLETED', progress: 12, completedAt: TODAY });
       expect(message()).toBe('Moved to Completed');
       await press();
-      expect(sent).toEqual([{ id: 1, status: 'CURRENT', progress: 9, completedAt: NONE }]);
-      expect(now()).toMatchObject({ status: 'CURRENT', progress: 9, completedAt: NONE, startedAt: MARCH });
+      const old = { status: 'CURRENT', repeat: 0, startedAt: MARCH, completedAt: NONE };
+      expect(sent).toEqual([{ id: 1, progress: 9, ...old }]);
+      expect(now()).toMatchObject({ progress: 9, ...old });
+    });
+
+    it('a status of a finished title, which keeps its finish date and rewatches', async () => {
+      const finished = { status: 'COMPLETED' as const, progress: 12, repeat: 1, completedAt: { ...MARCH, day: 20 } };
+      await start(entry(1, finished));
+      await choose('REPEATING');
+      expect(now()).toMatchObject({ ...finished, status: 'REPEATING' });
+      await press();
+      expect(sent).toHaveLength(1);
+      expect(now()).toMatchObject({ ...finished, startedAt: MARCH });
     });
 
     it('a score', async () => {
@@ -244,7 +263,9 @@ describe('UndoService (B1.6)', () => {
       );
       expect(message()).toBe('Moved to Completed · Score 8');
       await press();
-      expect(sent).toEqual([{ id: 1, progress: 11, status: 'CURRENT', completedAt: NONE, scoreRaw: 0 }]);
+      expect(sent).toEqual([
+        { id: 1, progress: 11, status: 'CURRENT', repeat: 0, startedAt: MARCH, completedAt: NONE, scoreRaw: 0 },
+      ]);
       expect(now()).toMatchObject({ status: 'CURRENT', progress: 11, score: 0, completedAt: NONE });
     });
 
@@ -325,7 +346,7 @@ describe('UndoService (B1.6)', () => {
     await start(entry(1, { startedAt: undefined, completedAt: undefined, progress: 11 }));
     await step(1, 1, 'COMPLETED');
     await press();
-    expect(sent).toEqual([{ id: 1, progress: 11, status: 'CURRENT' }]);
+    expect(sent).toEqual([{ id: 1, progress: 11, status: 'CURRENT', repeat: 0 }]);
   });
 
   describe('the message', () => {
@@ -432,6 +453,47 @@ describe('UndoService (B1.6)', () => {
       expect(list.progressEdits().get(1)).toMatchObject({ problem: true, pending: null });
       expect(alerts).toEqual([]);
       expect(store.needsRefresh).toBe(true); // The answer may have been lost: the next start reads the whole list.
+    });
+
+    it('says so in a window too when the card is not on the screen', async () => {
+      await start(entry(1));
+      const gone = { getClientRects: () => [] } as unknown as HTMLElement;
+      await undo.track('Title 1', (saved) => list.changeProgress(1, 10, undefined, saved), { from: 9, card: gone });
+      fail = () => Response.json({}, { status: 503 });
+      await press();
+      await vi.waitFor(() => expect(alerts).toHaveLength(1));
+    });
+
+    it('says when only a part was undone', async () => {
+      stubborn = true;
+      await start(entry(1, { progress: 12 }));
+      await step(-1);
+      fail = () => (sent.length === 2 ? Response.json({}, { status: 429, headers: { 'Retry-After': '1' } }) : null);
+      await press();
+      expect(sent).toHaveLength(2);
+      expect(list.progressEdits().get(1)?.message).toContain('Only a part');
+    });
+
+    it('says so when AniList keeps a date it was asked to empty, after one more try', async () => {
+      await start(entry(1, { progress: 11 }));
+      await step(1, 1, 'COMPLETED');
+      keepsDates = true;
+      await press();
+      expect(sent).toHaveLength(2);
+      expect(now()).toMatchObject({ status: 'CURRENT', progress: 11, completedAt: TODAY });
+      expect(list.progressEdits().get(1)?.message).toContain('did not take all of it back');
+      await vi.waitFor(() => expect(alerts).toHaveLength(1));
+    });
+
+    it('leaves the error of another change of the title alone', async () => {
+      await start(entry(1));
+      fail = () => Response.json({}, { status: 503 });
+      await score(8);
+      fail = () => null;
+      await step(1);
+      await press();
+      expect(list.scoreEdits().get(1)?.problem).toBe(true);
+      expect(list.progressEdits().size).toBe(0);
     });
 
     it('with a status, says so in a window too, as its card can be in another tab', async () => {

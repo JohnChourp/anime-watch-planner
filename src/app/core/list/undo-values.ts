@@ -44,16 +44,22 @@ export function valuesBefore(writes: readonly SavedWrite[], from?: number): Part
     if (stepped) old.progress = progress;
     const quickTaps = progress !== before.progress;
     const completed = after.status === 'COMPLETED' && before.status !== 'COMPLETED';
-    // AniList marks a title Completed by itself at its last episode (4.5), so there the old values go too, altered or not.
+    // AniList marks a title Completed by itself at its last episode (4.5), so the old status goes along with it.
     const last = stepped && progress === before.media.episodes;
     if (!quickTaps || completed || last) {
-      if (last || after.status !== before.status) old.status = before.status;
-      if (last || after.repeat !== before.repeat) old.repeat = before.repeat;
+      // AniList fills in the dates and the rewatches by itself when it is sent a status, so they go with one, altered or not.
+      const withStatus = last || after.status !== before.status;
+      if (withStatus) old.status = before.status;
+      if (withStatus || after.repeat !== before.repeat) old.repeat = before.repeat;
       // A date the device does not know is left out: sent as empty, it would erase the real one.
-      if (before.completedAt !== undefined && (last || !sameDate(after.completedAt, before.completedAt))) {
+      if (before.completedAt !== undefined && (withStatus || !sameDate(after.completedAt, before.completedAt))) {
         old.completedAt = before.completedAt;
       }
-      if (before.startedAt !== undefined && !quickTaps && (last || !sameDate(after.startedAt, before.startedAt))) {
+      if (
+        before.startedAt !== undefined &&
+        !quickTaps &&
+        (withStatus || !sameDate(after.startedAt, before.startedAt))
+      ) {
         old.startedAt = before.startedAt;
       }
     }
