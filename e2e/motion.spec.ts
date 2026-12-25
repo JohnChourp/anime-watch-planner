@@ -47,7 +47,12 @@ async function open(page: Page, entries: ReturnType<typeof entry>[], url = '/', 
       JSON.stringify({ accessToken: 'local-test-session', expiresAt: Date.now() + 24 * 3600_000 }),
     );
     const moves: object[] = [];
-    Object.assign(window, { moves });
+    const checks: string[] = [];
+    Object.assign(window, { moves, checks });
+    // Heard as it starts: a ✓ is gone before a test that looks now and then would see it.
+    document.addEventListener('animationstart', ({ animationName, target }) => {
+      if (animationName === 'app-check') checks.push((target as Element).classList[0]);
+    });
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (frames, options) {
       const { transform, opacity } = frames as { transform?: string[]; opacity?: number[] };
@@ -97,6 +102,7 @@ async function still(page: Page) {
 }
 
 const moves = (page: Page) => page.evaluate(() => (window as unknown as { moves: Move[] }).moves);
+const checks = (page: Page) => page.evaluate(() => (window as unknown as { checks: string[] }).checks);
 const card = (page: Page, n: number) => page.locator(`app-home app-anime-card[data-anime="${n}"]`);
 const cover = (page: Page, n: number) => card(page, n).locator('.to-page');
 const details = (page: Page) => page.locator('app-details');
@@ -304,6 +310,18 @@ test('an anime that is Completed gets a ✓ where it stands, then the others clo
   entries[1].progress = 11;
   await open(page, entries);
   const [second, third] = [await card(page, 2).boundingBox(), await card(page, 3).boundingBox()];
+  // The picture of the card that leaves is held, to look at it.
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options);
+      if (this.matches('.editor > app-anime-card')) {
+        animation.pause();
+        Object.assign(window, { letGo: () => animation.play() });
+      }
+      return animation;
+    };
+  });
   await plus(page, 2).click();
   await page.locator('ion-alert').getByRole('button', { name: 'Completed' }).click();
   const check = page.locator('.editor > app-anime-card .app-check');
@@ -317,6 +335,7 @@ test('an anime that is Completed gets a ✓ where it stands, then the others clo
   await expect(card(page, 2)).toHaveCount(0);
   const slide = (await moves(page)).filter(({ what }) => what === 'Title 03').at(-1)!;
   expect(slide.delay).toBeGreaterThan(300);
+  await page.evaluate(() => (window as unknown as { letGo: () => void }).letGo());
   await expect(copy).toHaveCount(0);
   await still(page);
   expect(Math.abs((await card(page, 3).boundingBox())!.y - second!.y)).toBeLessThan(1);
@@ -329,31 +348,27 @@ test('"Not now" on the last episode shows no ✓, though AniList answers Complet
   const entries = many(3);
   entries[1].progress = 11;
   await open(page, entries, '/', { completesByItself: true });
-  await page.evaluate(() => {
-    const checks: string[] = [];
-    Object.assign(window, { checks });
-    document.addEventListener('animationstart', ({ animationName }) => checks.push(animationName));
-  });
   await plus(page, 2).click();
   await page.locator('ion-alert').getByRole('button', { name: 'Not now' }).click();
   await expect(page.locator('ion-toast.undo')).toBeVisible();
   await expect(card(page, 2)).toContainText('12 / 12');
-  expect(await page.evaluate(() => (window as unknown as { checks: string[] }).checks)).not.toContain('app-check');
+  expect(await checks(page)).toEqual([]);
 });
 
 test('Completed on the page of an anime shows the ✓ on its cover, once', async ({ page }) => {
   await open(page, many(3));
   await cover(page, 1).click();
   await expect(flying(page)).toHaveCount(0);
-  const frame = details(page).locator('.frame');
-  await expect(frame).not.toHaveClass(/app-check/);
-  await details(page).getByRole('button', { name: 'Completed' }).click();
-  await expect(frame).toHaveClass(/app-check/);
-  await expect(frame).not.toHaveClass(/app-check/);
+  const status = (name: string) => details(page).getByRole('button', { name });
+  await status('Completed').click();
+  await expect.poll(() => checks(page)).toEqual(['frame']);
+  // Over, it leaves nothing behind that could start it again.
+  await expect(details(page).locator('.frame')).not.toHaveClass(/app-check/);
   // From one status to another that is not Completed there is none.
-  await details(page).getByRole('button', { name: 'Paused' }).click();
-  await expect(details(page).getByRole('button', { name: 'Paused' })).toHaveAttribute('aria-pressed', 'true');
-  expect(await frame.getAttribute('class')).not.toContain('app-check');
+  await status('Paused').click();
+  await expect(status('Paused')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('ion-toast.undo')).toContainText('Moved to Paused');
+  expect(await checks(page)).toEqual(['frame']);
 });
 
 test('a new count comes in from below after +1 and from above after −1', async ({ page }) => {
