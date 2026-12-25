@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Only files of this page may load: no script, no tracker, nothing from another site. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Anime Planner for AniList: know what to watch next</title>
+    <meta
+      name="description"
+      content="Anime Planner suggests what to watch next from your own AniList list, tells you why, and keeps your progress up to date. Unofficial app, not affiliated with AniList."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="canonical" href="https://johnchourp.github.io/anime-watch-planner/" />
+    <link rel="icon" type="image/png" href="assets/icon-192.png" />
+    <link rel="apple-touch-icon" href="assets/icon-192.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://johnchourp.github.io/anime-watch-planner/" />
+    <meta property="og:title" content="Anime Planner for AniList" />
+    <meta property="og:description" content="Know what to watch next, from your own AniList list." />
+    <meta property="og:image" content="https://johnchourp.github.io/anime-watch-planner/assets/feature-graphic.png" />
+    <meta property="og:image:alt" content="Anime Planner for AniList. Your AniList list, and what to watch next." />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to the content</a>
+
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="./">
+          <img src="assets/icon-192.png" alt="" width="36" height="36" />
+          <span>Anime Planner for AniList</span>
+        </a>
+      </div>
+    </header>
+
+    <main id="main">
+      <div class="hero">
+        <div class="wrap">
+          <div class="hero-text">
+            <h1>Know what to watch next</h1>
+            <p class="lead">
+              Anime Planner reads your own AniList list, suggests what to watch next and tells you why. One tap keeps
+              your progress up to date.
+            </p>
+            <!--
+              Google Play: when the listing is live, replace this line with the official badge, linked to
+              https://play.google.com/store/apps/details?id=com.john.animewatchplanner
+            -->
+            <p class="status">In development, not released yet. Google Play comes first.</p>
+            <p class="small">
+              You sign in with your AniList account, or try the demo without one. The app is in English.
+            </p>
+          </div>
+          <picture class="phone">
+            <source
+              media="(prefers-color-scheme: dark)"
+              srcset="screenshots/next-dark-360.webp 360w, screenshots/next-dark-720.webp 720w"
+              sizes="(max-width: 760px) 72vw, 320px"
+            />
+            <img
+              src="screenshots/next-light-720.webp"
+              srcset="screenshots/next-light-360.webp 360w, screenshots/next-light-720.webp 720w"
+              sizes="(max-width: 760px) 72vw, 320px"
+              width="720"
+              height="1440"
+              alt="The page What next. It suggests one anime, with four reasons, and two more by mood: a big binge and something short for one evening."
+            />
+          </picture>
+        </div>
+      </div>
+
+      <section aria-labelledby="inside-title">
+        <div class="wrap">
+          <h2 id="inside-title">What is inside</h2>
+          <p class="section-intro">The anime in all the pictures on this page are made up.</p>
+          <ul class="gallery" aria-label="Pictures of the app">
+            <li>
+              <figure>
+                <picture>
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="screenshots/list-dark-360.webp 360w, screenshots/list-dark-720.webp 720w"
+                    sizes="(max-width: 760px) 62vw, 246px"
+                  />
+                  <img
+                    src="screenshots/list-light-720.webp"
+                    srcset="screenshots/list-light-360.webp 360w, screenshots/list-light-720.webp 720w"
+                    sizes="(max-width: 760px) 62vw, 246px"
+                    width="720"
+                    height="1440"
+                    loading="lazy"
+                    alt="The list of anime being watched. Each has its episodes and a button that adds one."
+                  />
+                </picture>
+                <figcaption>
+                  <strong>One tap per episode</strong>
+                  <span>Your progress is saved to AniList. Status and score change here too.</span>
+                </figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <picture>
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="screenshots/franchise-dark-360.webp 360w, screenshots/franchise-dark-720.webp 720w"
+                    sizes="(max-width: 760px) 62vw, 246px"
+                  />
+                  <img
+                    src="screenshots/franchise-light-720.webp"
+                    srcset="screenshots/franchise-light-360.webp 360w, screenshots/franchise-light-720.webp 720w"
+                    sizes="(max-width: 760px) 62vw, 246px"
+                    width="720"
+                    height="1440"
+                    loading="lazy"
+                    alt="Two pieces of one franchise together, numbered in watch order, with the one that is not in the list named below them."
+                  />
+                </picture>
+                <figcaption>
+                  <strong>The right order</strong>
+                  <span>Seasons, films and OVAs stand together, and you see what is missing from your list.</span>
+                </figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <picture>
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="screenshots/defer-dark-360.webp 360w, screenshots/defer-dark-720.webp 720w"
+                    sizes="(max-width: 760px) 62vw, 246px"
+                  />
+                  <img
+                    src="screenshots/defer-light-720.webp"
+                    srcset="screenshots/defer-light-360.webp 360w, screenshots/defer-light-720.webp 720w"
+                    sizes="(max-width: 760px) 62vw, 246px"
+                    width="720"
+                    height="1440"
+                    loading="lazy"
+                    alt="The Defer window: a date before which a franchise is not suggested, and its pieces, to reorder or skip."
+                  />
+                </picture>
+                <figcaption>
+                  <strong>Not now? Defer it</strong>
+                  <span>Pick a date, change the order or skip a piece. It comes back when you said.</span>
+                </figcaption>
+              </figure>
+            </li>
+            <li>
+              <figure>
+                <picture>
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="screenshots/rules-dark-360.webp 360w, screenshots/rules-dark-720.webp 720w"
+                    sizes="(max-width: 760px) 62vw, 246px"
+                  />
+                  <img
+                    src="screenshots/rules-light-720.webp"
+                    srcset="screenshots/rules-light-360.webp 360w, screenshots/rules-light-720.webp 720w"
+                    sizes="(max-width: 760px) 62vw, 246px"
+                    width="720"
+                    height="1440"
+                    loading="lazy"
+                    alt="The Rules page, with switches and choices such as how long to wait before the next season."
+                  />
+                </picture>
+                <figcaption>
+                  <strong>Your own rules</strong>
+                  <span>For example, how long to wait before a new season, so you can rewatch the rest first.</span>
+                </figcaption>
+              </figure>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="privacy" aria-labelledby="privacy-title">
+        <div class="wrap">
+          <h2 id="privacy-title">Your list stays yours</h2>
+          <p>
+            Your list lives on AniList, and the app talks only to AniList. You sign in on AniList's own page, so the app
+            never sees your password. The suggestions are worked out on your phone, where your rules and deferrals stay
+            too. The developer has no server and never receives your data.
+          </p>
+          <p>This page sets no cookies and has no analytics.</p>
+          <p>
+            <a href="https://github.com/JohnChourp/anime-watch-planner/blob/main/PRIVACY.md">Read the privacy policy</a>
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <ul class="footer-links">
+          <li><a href="https://github.com/JohnChourp/anime-watch-planner/blob/main/PRIVACY.md">Privacy policy</a></li>
+          <li><a href="mailto:johniedarn@gmail.com">Contact: johniedarn@gmail.com</a></li>
+          <li><a href="https://github.com/JohnChourp/anime-watch-planner">Source code</a></li>
+        </ul>
+        <p>
+          Unofficial app, not affiliated with AniList. In the app, anime data and cover images come from
+          <a href="https://anilist.co">AniList</a>.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

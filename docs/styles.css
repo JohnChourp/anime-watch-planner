@@ -1,0 +1,316 @@
+/*
+  The presentation page of Anime Planner for AniList (GitHub Pages, served from /docs).
+  Static on purpose: no build step, no script, no web fonts, no trackers.
+
+  The colours are the app's own (src/theme/variables.scss), light and dark, and follow the device like the app does.
+  Every text on its background has a contrast of at least 4.5 in both.
+*/
+
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --surface: #f4f6fb;
+  --outline: #d7dce6;
+  --text: #16181d;
+  --text-2: #565d6b;
+  --primary: #2b6ae6;
+  --status: #1d4fb5;
+  --hero-start: #dfe9ff;
+  --hero-end: #ffffff;
+  --shadow: 0 18px 40px rgb(22 40 90 / 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121212;
+    --surface: #1a1b1e;
+    --outline: #34373e;
+    --text: #f2f4f8;
+    --text-2: #b0b6c3;
+    --primary: #6ea2ff;
+    --status: #b9d0ff;
+    --hero-start: #17243f;
+    --hero-end: #121212;
+    --shadow: 0 18px 40px rgb(0 0 0 / 0.5);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+a {
+  color: var(--primary);
+  text-underline-offset: 0.15em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: 16px;
+  z-index: 10;
+  padding: 12px 16px;
+  border: 2px solid var(--primary);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
+.wrap {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+/* Header */
+
+.site-header {
+  border-bottom: 1px solid var(--outline);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.brand img {
+  border-radius: 9px;
+}
+
+/* First view: the promise and the page it is about. */
+
+.hero {
+  background: linear-gradient(170deg, var(--hero-start), var(--hero-end) 85%);
+}
+
+.hero .wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 48px;
+  padding-top: 56px;
+  padding-bottom: 64px;
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-size: clamp(2.25rem, 6vw, 3.5rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.lead {
+  max-width: 32em;
+  margin: 0 0 28px;
+  font-size: 1.2rem;
+}
+
+.status {
+  display: inline-block;
+  margin: 0 0 12px;
+  padding: 12px 18px;
+  border: 1px solid var(--outline);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--status);
+  font-weight: 700;
+}
+
+.small {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.phone {
+  justify-self: center;
+  width: min(100%, 320px);
+}
+
+.phone img,
+.gallery img {
+  width: 100%;
+  border: 1px solid var(--outline);
+  border-radius: 24px;
+}
+
+.phone img {
+  box-shadow: var(--shadow);
+}
+
+/* Pictures */
+
+section {
+  padding: 56px 0;
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  line-height: 1.2;
+}
+
+.section-intro {
+  margin: 0 0 28px;
+  color: var(--text-2);
+}
+
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gallery figure {
+  margin: 0;
+}
+
+.gallery figcaption {
+  margin-top: 14px;
+}
+
+.gallery figcaption strong {
+  display: block;
+}
+
+.gallery figcaption span {
+  display: block;
+  color: var(--text-2);
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+/* Privacy */
+
+.privacy {
+  border-top: 1px solid var(--outline);
+  border-bottom: 1px solid var(--outline);
+  background: var(--surface);
+}
+
+.privacy p {
+  max-width: 42em;
+}
+
+.privacy p:last-child {
+  margin-bottom: 0;
+}
+
+/* Footer */
+
+.site-footer {
+  padding: 28px 0 44px;
+  color: var(--text-2);
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.footer-links a,
+.privacy p:last-child a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  font-weight: 600;
+}
+
+.site-footer p {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+/* Phones: one column, and the pictures become a strip that moves sideways. */
+
+@media (max-width: 760px) {
+  .hero .wrap {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    padding-top: 36px;
+    padding-bottom: 40px;
+  }
+
+  .phone {
+    width: 72vw;
+    max-width: 320px;
+  }
+
+  .gallery {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: 62%;
+    gap: 16px;
+    overflow-x: auto;
+    padding: 4px 4px 12px;
+    scroll-snap-type: x proximity;
+  }
+
+  .gallery li {
+    scroll-snap-align: start;
+  }
+}
+
+/* The first view settles in once, only for those who have not asked for less motion. */
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-text,
+  .phone {
+    animation: settle 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .phone {
+    animation-delay: 80ms;
+  }
+
+  @keyframes settle {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+}
