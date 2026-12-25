@@ -261,11 +261,12 @@ export class NextPage {
     const episodes = entry.media.episodes;
     // With a known count the last episode goes with the status, as the +1 of the last episode does (review of #21).
     const atEnd = episodes != null && episodes > 0;
+    const place = isDemo(this.list.userId()) ? 'in the demo' : 'on AniList';
     const alert = await this.alerts.create({
       header: 'Already watched?',
       message: atEnd
-        ? `${title} becomes Completed on AniList, at episode ${episodes} of ${episodes}.`
-        : `${title} becomes Completed on AniList.`,
+        ? `${title} becomes Completed ${place}, at episode ${episodes} of ${episodes}.`
+        : `${title} becomes Completed ${place}.`,
       buttons: [
         { text: 'Cancel', role: 'cancel' },
         { text: 'Mark Completed', role: 'confirm' },
@@ -279,7 +280,7 @@ export class NextPage {
     else await this.list.changeStatus(id, 'COMPLETED');
     const saved = this.list.entries()?.find((item) => item.id === id);
     if (saved?.status !== 'COMPLETED' || (atEnd && saved.progress !== episodes)) {
-      this.feedbackError.set(`${title} could not be marked Completed on AniList. Try again.`);
+      this.feedbackError.set(`${title} could not be marked Completed ${place}. Try again.`);
       return;
     }
     // AniList has the change; only the log is missing if this fails, so the page says nothing.

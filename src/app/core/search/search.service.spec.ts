@@ -32,15 +32,17 @@ describe('SearchService', () => {
     search = TestBed.inject(SearchService);
   });
 
-  it('keeps the demo’s answers apart from AniList’s (6.4 Β)', async () => {
+  it('starts with no answers after another sign-in, so the demo’s never show as AniList’s (6.4 Β)', async () => {
     let token = DEMO_TOKEN;
     TestBed.inject(AuthService).accessToken = () => token;
-    const answers = [media(1), media(2)];
-    search.useFetch(vi.fn(async () => Response.json({ data: { Page: { media: [answers.shift()] } } })));
+    search.useFetch(vi.fn(async () => Response.json({ data: { Page: { media: [media(1)] } } })));
     await search.search('harbor');
-    expect(search.results()[0].id).toBe(1);
+    expect(search.results()).toHaveLength(1);
     token = 'tok';
-    await search.search('harbor');
+    search.useFetch(vi.fn(async () => Response.json({ data: { Page: { media: [media(2)] } } })));
+    const searching = search.search('harbor');
+    expect(search.results()).toEqual([]);
+    await searching;
     expect(search.results()[0].id).toBe(2);
   });
 

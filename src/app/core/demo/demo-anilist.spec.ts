@@ -65,6 +65,13 @@ describe('the demo (6.4 Β)', () => {
     expect(await byTitle('Clockwork Orchard')).toMatchObject({ status: 'PLANNING' });
   });
 
+  it('has ids that no anime on AniList can have', async () => {
+    for (const entry of await list()) {
+      expect(Math.min(entry.id, entry.media.id)).toBeGreaterThan(2 ** 31);
+      for (const { media } of entry.media.relations ?? []) expect(media.id).toBeGreaterThan(2 ** 31);
+    }
+  });
+
   it('refuses what is not in the demo', async () => {
     await expect(addEntry(DEMO_TOKEN, 999, 'PLANNING', anilistFetch)).rejects.toThrow();
     expect(network).not.toHaveBeenCalled();

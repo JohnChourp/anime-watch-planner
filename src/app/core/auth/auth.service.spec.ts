@@ -95,7 +95,9 @@ describe('AuthService', () => {
     platform.markedSession = 's';
     platform.failDelete = true;
     await auth.start(now);
+    platform.pending = { state: 'half-way', startedAt: now };
     auth.startDemo();
+    expect(platform.pending).toBeNull(); // A sign-in left half way cannot land in the demo.
     expect(auth.status()).toBe('signedIn');
     expect(auth.viewer()).toEqual(DEMO_VIEWER);
     expect(auth.accessToken()).toBe(DEMO_TOKEN);

@@ -39,8 +39,13 @@ test('the demo shows every page without an account and sends nothing to AniList'
   await page.getByRole('button', { name: 'Quiet Planet Radio' }).click();
   await page.getByRole('button', { name: 'Planning' }).click();
   await expect(page.getByText('In your list')).toBeVisible();
+  await expect(page.getByText('Added to the demo list.')).toBeVisible();
   await page.getByRole('button', { name: 'List', exact: true }).click();
   await expect(page.getByText('20 anime · updated today')).toBeVisible();
+
+  await page.getByRole('button', { name: /^Moss Kingdom Couriers/ }).click();
+  await page.getByRole('button', { name: 'Paused', exact: true }).click();
+  await expect(page.getByText('Saved to the demo.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Leave demo' }).click();
   await expect(page.getByRole('button', { name: 'Sign in with AniList' })).toBeVisible();
@@ -49,6 +54,16 @@ test('the demo shows every page without an account and sends nothing to AniList'
   await expect(page.getByText('5 / 13')).toBeVisible();
   await page.getByRole('link', { name: 'What to watch next' }).click();
   await expect(main.getByText('Moss Kingdom Couriers')).toBeVisible(); // The deferral of the first demo is gone.
+
+  // Deleting the data in the demo leaves the files of real accounts alone.
+  await page.getByRole('link', { name: 'Your rules' }).click();
+  await page.getByRole('button', { name: 'Delete data on this phone' }).click();
+  await expect(page.getByText('The data of AniList accounts on this phone stays.')).toBeVisible();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByText('The demo’s data was deleted.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try the demo' })).toBeVisible();
+  await page.getByRole('button', { name: 'Try the demo' }).click();
+  await expect(page.getByText('19 anime · updated today')).toBeVisible();
 
   // Closing the app ends the demo: nothing of it was saved as a sign-in.
   await page.goto('/');

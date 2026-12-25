@@ -149,6 +149,7 @@ export class AuthService {
    */
   startDemo(): void {
     demoAniList.reset();
+    void this.platform.deletePending().catch(() => undefined); // A sign-in left half way must not land in the demo.
     this.message.set(null);
     this.viewer.set(DEMO_VIEWER);
     this.token.set({ accessToken: DEMO_TOKEN, expiresAt: Infinity, sessionId: crypto.randomUUID() });

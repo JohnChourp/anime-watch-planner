@@ -344,6 +344,22 @@ describe('AppDataService, delete data on this phone (6.2)', () => {
     expect(signIn.deleteSaved).toHaveBeenCalledOnce();
   });
 
+  it('in the demo deletes only what the demo saved (6.4 Β)', async () => {
+    provide(-1);
+    disk.set('deferrals--1.json', JSON.stringify(SAVED['deferrals-7.json']));
+    disk.set('before-import--1-5.json', '{}');
+    const before = [...disk.keys()].filter((name) => !name.includes('--1'));
+    const exports = [...cache];
+    const service = TestBed.inject(AppDataService);
+    TestBed.tick();
+    await settle();
+    await service.deleteAll();
+    expect([...disk.keys()]).toEqual(before);
+    expect(before).toContain('deferrals-7.json');
+    expect([...cache]).toEqual(exports);
+    expect(signIn.signOut).toHaveBeenCalledOnce();
+  });
+
   it('shows and saves nothing old when the same account signs in again', async () => {
     const service = await setup();
     const deferrals = TestBed.inject(DeferralService);

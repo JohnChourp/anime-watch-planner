@@ -26,7 +26,8 @@ The app uses this only to show and update your list and to suggest what to watch
 receives is covered by [AniList's own privacy policy and terms](https://anilist.co/terms).
 
 **The demo** (**Try the demo**, on the first screen) needs no account. It shows a made-up list from inside the app and
-sends nothing to AniList or anyone else.
+sends nothing to AniList or anyone else. What you change in it stays on your device until you open the demo again or
+delete it: in the demo, **Delete data on this phone** deletes the demo's data only.
 
 ## What stays on your device
 

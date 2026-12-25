@@ -4,6 +4,7 @@ import { App } from '@capacitor/app';
 import { anilistFetch } from '../anilist/anilist-fetch';
 import { UnauthorizedError } from '../auth/anilist-viewer';
 import { AuthService } from '../auth/auth.service';
+import { isDemo } from '../demo/demo-session';
 
 import {
   addEntry,
@@ -212,7 +213,7 @@ export class ListService {
       this.auth.status() === 'signedIn' &&
       this.auth.viewer()?.id === userId &&
       this.auth.accessToken() === token;
-    let edit: StatusEdit = { mediaId, pending: status, message: 'Saving to AniList…' };
+    let edit: StatusEdit = { mediaId, pending: status, message: `Saving to ${this.place()}…` };
     const current = () => this.statusEdits().get(id) === edit;
     this.setStatusEdit(id, edit);
     if (this.addEdits().has(mediaId)) this.setAddEdit(mediaId, null); // "Added …" is now old news.
@@ -237,7 +238,7 @@ export class ListService {
         });
         return;
       }
-      const remoteConfirmation: StatusEdit = { mediaId, pending: null, message: 'Saved to AniList.' };
+      const remoteConfirmation: StatusEdit = { mediaId, pending: null, message: `Saved to ${this.place()}.` };
       if (existing.status === status && !this.unconfirmedWrites.has(mediaId)) {
         this.setStatusEdit(id, this.confirmedPendingEdits.has(edit) ? remoteConfirmation : null);
         return;
@@ -340,7 +341,7 @@ export class ListService {
       this.auth.status() === 'signedIn' &&
       this.auth.viewer()?.id === userId &&
       this.auth.accessToken() === token;
-    let edit: ProgressEdit = { mediaId, pending: progress, message: 'Saving to AniList…' };
+    let edit: ProgressEdit = { mediaId, pending: progress, message: `Saving to ${this.place()}…` };
     const current = () => this.progressEdits().get(id) === edit;
     this.setProgressEdit(id, edit);
     await new Promise((resolve) => setTimeout(resolve, 250));
@@ -462,7 +463,7 @@ export class ListService {
       this.auth.status() === 'signedIn' &&
       this.auth.viewer()?.id === userId &&
       this.auth.accessToken() === token;
-    let edit: ScoreEdit = { mediaId, pending: score, message: 'Saving to AniList…' };
+    let edit: ScoreEdit = { mediaId, pending: score, message: `Saving to ${this.place()}…` };
     const current = () => this.scoreEdits().get(id) === edit;
     this.setScoreEdit(id, edit);
     await new Promise((resolve) => setTimeout(resolve, 250));
@@ -566,7 +567,7 @@ export class ListService {
       this.auth.status() === 'signedIn' &&
       this.auth.viewer()?.id === userId &&
       this.auth.accessToken() === token;
-    this.setAddEdit(mediaId, { pending: status, message: 'Adding to AniList…' });
+    this.setAddEdit(mediaId, { pending: status, message: `Adding to ${this.place()}…` });
     let addedMeanwhile: ListEntry | undefined;
     await this.run(async () => {
       const cache = this.cache();
@@ -608,7 +609,11 @@ export class ListService {
         await this.save({ ...cache, entries: [...cache.entries.filter((item) => item.media.id !== mediaId), added] }, [
           mediaId,
         ]);
-        if (sameSession()) this.setAddEdit(mediaId, { pending: null, message: 'Added to your AniList list.' });
+        if (sameSession())
+          this.setAddEdit(mediaId, {
+            pending: null,
+            message: `Added to ${isDemo(userId) ? 'the demo' : 'your AniList'} list.`,
+          });
       } catch (error) {
         if (!sameSession()) return;
         // A sent write whose answer was lost may still have been saved: keep the marker, so the next start
@@ -642,6 +647,11 @@ export class ListService {
     if (addedMeanwhile && addedMeanwhile.status !== status && sameSession()) {
       await this.changeStatus(addedMeanwhile.id, status);
     }
+  }
+
+  /** Where a change goes, for the messages: nothing of the demo is sent to AniList (6.4 Β). */
+  private place(): string {
+    return isDemo(this.auth.viewer()?.id) ? 'the demo' : 'AniList';
   }
 
   private setAddEdit(mediaId: number, edit: AddEdit | null): void {

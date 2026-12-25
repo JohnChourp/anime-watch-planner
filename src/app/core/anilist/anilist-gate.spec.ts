@@ -1,3 +1,5 @@
+import { DEMO_TOKEN } from '../demo/demo-session';
+
 import { AniListGate } from './anilist-gate';
 
 function setup(responses: { status: number; remaining?: number; reset?: number; retryAfter?: number }[]) {
@@ -28,6 +30,15 @@ describe('AniListGate', () => {
     const { gate, fn, order } = setup([{ status: 200 }, { status: 200 }]);
     await Promise.all([gate.send(fn, 'a', {}), gate.send(fn, 'b', {})]);
     expect(order).toEqual(['a', 'b']);
+  });
+
+  it('lets the demo through at once, whatever AniList’s limit or another call asks to wait (6.4 Β)', async () => {
+    const { gate, fn, slept } = setup([{ status: 429, retryAfter: 30 }, { status: 200 }]);
+    await gate.send(fn, 'a', {});
+    void gate.send(() => new Promise<Response>(() => undefined), 'never answers', {});
+    const demo = await gate.send(fn, 'demo', { headers: { Authorization: `Bearer ${DEMO_TOKEN}` } });
+    expect(demo.status).toBe(200);
+    expect(slept).toEqual([30_000]); // The real call's wait, not the demo's.
   });
 
   it('waits for the reset before the next call when only 2 calls are left in the minute', async () => {

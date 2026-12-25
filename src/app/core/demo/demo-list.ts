@@ -39,6 +39,10 @@ export interface DemoEntry {
   media: DemoMedia;
 }
 
+/**
+ * Above the 32 bits of AniList's ids, so a demo anime can never stand for a real one: AniList refuses such an id.
+ */
+const FIRST_ID = 9_000_000_000;
 const DAY = 86_400_000;
 const YEAR = 365;
 
@@ -65,8 +69,8 @@ export function demoMedia(now: number): Map<number, DemoMedia> {
   const all = new Map<number, DemoMedia>();
   const add = (id: number, title: string, cover: Cover, average: number, genres: string[], more: Details) => {
     const startDate = listDate(now - more.aired * DAY);
-    all.set(id, {
-      id,
+    all.set(FIRST_ID + id, {
+      id: FIRST_ID + id,
       isAdult: false,
       type: 'ANIME',
       format: more.format ?? 'TV',
@@ -152,7 +156,7 @@ export function demoMedia(now: number): Map<number, DemoMedia> {
   add(24, 'Quiet Planet Radio', ['music', 260], 84, ['Sci-Fi', 'Slice of Life'], { aired: 1000 });
 
   const link = (from: number, relationType: string, to: number, back: string) => {
-    const [a, b] = [all.get(from)!, all.get(to)!];
+    const [a, b] = [all.get(FIRST_ID + from)!, all.get(FIRST_ID + to)!];
     a.relations.edges.push({ relationType, node: withoutRelations(b) });
     b.relations.edges.push({ relationType: back, node: withoutRelations(a) });
   };
@@ -178,7 +182,7 @@ export function demoEntries(now: number, media: Map<number, DemoMedia>): DemoEnt
     started: number | null = null,
     finished: number | null = null,
   ): DemoEntry => ({
-    id: 1000 + id,
+    id: FIRST_ID + 1000 + id,
     status,
     progress,
     score,
@@ -186,7 +190,7 @@ export function demoEntries(now: number, media: Map<number, DemoMedia>): DemoEnt
     updatedAt: Math.round((now - (finished ?? started ?? 30) * DAY) / 1000) - id,
     startedAt: started === null ? null : listDate(now - started * DAY),
     completedAt: finished === null ? null : listDate(now - finished * DAY),
-    media: media.get(id)!,
+    media: media.get(FIRST_ID + id)!,
   });
   return [
     entry(1, 'COMPLETED', 12, 9, 1130, 1110),
