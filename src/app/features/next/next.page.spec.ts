@@ -513,7 +513,7 @@ describe('NextPage', () => {
     expect(changeProgress).not.toHaveBeenCalled();
     alertRole = 'confirm';
     await parts().notForMe(main, 'main');
-    expect(changeProgress).toHaveBeenCalledWith(main?.entry.id, 12, 'COMPLETED');
+    expect(changeProgress).toHaveBeenCalledWith(main?.entry.id, 12, 'COMPLETED', expect.any(Function));
     expect(feedback.watched).toHaveBeenCalledWith(1, { place: 'main', rank: 1, kind: 'continue', ownSettings: false });
     sheetChoice = undefined;
     alertRole = 'destructive';
@@ -525,7 +525,7 @@ describe('NextPage', () => {
     alertRole = 'confirm';
     const main = parts().view()?.main;
     await parts().notForMe(main, 'main');
-    expect(changeStatus).toHaveBeenCalledWith(main?.entry.id, 'COMPLETED');
+    expect(changeStatus).toHaveBeenCalledWith(main?.entry.id, 'COMPLETED', expect.any(Function));
     expect(changeProgress).not.toHaveBeenCalled();
     sheetChoice = undefined;
     alertRole = 'destructive';

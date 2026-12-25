@@ -51,6 +51,9 @@ export interface ListEntry {
   };
 }
 
+/** What a change can alter in an entry, and Undo puts back (B1.6). */
+export type EntryValues = Pick<ListEntry, 'status' | 'progress' | 'score' | 'repeat' | 'startedAt' | 'completedAt'>;
+
 /** One related anime, as AniList links it (task 4.3). Manga and novels are left out. */
 export interface Relation {
   /** AniList relation type, version 2: SEQUEL, PREQUEL, PARENT, SIDE_STORY, SUMMARY, … */
@@ -288,6 +291,57 @@ export async function saveScore(
   const entry = raw && toEntry(raw);
   if (!entry || entry.id !== id || entry.score !== score) {
     throw new Error('AniList did not confirm the score.');
+  }
+  return entry;
+}
+
+const VALUE_TYPES = {
+  status: 'MediaListStatus',
+  progress: 'Int',
+  scoreRaw: 'Int',
+  repeat: 'Int',
+  startedAt: 'FuzzyDateInput',
+  completedAt: 'FuzzyDateInput',
+} as const;
+const NO_DATE: ListDate = { year: null, month: null, day: null };
+
+/**
+ * Writes several values of an existing entry at once (B1.6): Undo puts back all that a change altered. A null date is
+ * sent as an empty one. As with `saveProgress`, the caller reads the status AniList returns.
+ */
+export async function saveValues(
+  accessToken: string,
+  id: number,
+  { score, startedAt, completedAt, ...rest }: Partial<EntryValues>,
+  fetchFn: typeof fetch,
+  options: GateOptions,
+): Promise<ListEntry> {
+  const values: Partial<Record<keyof typeof VALUE_TYPES, unknown>> = {
+    ...rest,
+    ...(score === undefined ? {} : { scoreRaw: Math.round(score * 10) }),
+    ...(startedAt === undefined ? {} : { startedAt: startedAt ?? NO_DATE }),
+    ...(completedAt === undefined ? {} : { completedAt: completedAt ?? NO_DATE }),
+  };
+  const names = Object.keys(values) as (keyof typeof VALUE_TYPES)[];
+  const mutation = `mutation ($id: Int!, ${names.map((name) => `$${name}: ${VALUE_TYPES[name]}`).join(', ')}) {
+    SaveMediaListEntry(id: $id, ${names.map((name) => `${name}: $${name}`).join(', ')}) { ${ENTRY_FIELDS} }
+  }`;
+  const data = await post<{ SaveMediaListEntry?: RawEntry | null }>(
+    accessToken,
+    mutation,
+    { id, ...values },
+    fetchFn,
+    options,
+  );
+  const raw = data.SaveMediaListEntry;
+  const entry = raw && toEntry(raw);
+  if (
+    !entry ||
+    entry.id !== id ||
+    (rest.progress !== undefined && entry.progress !== rest.progress) ||
+    (score !== undefined && entry.score !== score)
+  ) {
+    throw new Error('AniList did not confirm the old values.');
   }
   return entry;
 }

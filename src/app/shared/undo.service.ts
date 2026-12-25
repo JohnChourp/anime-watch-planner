@@ -1,0 +1,140 @@
+import { effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { AlertController, createAnimation, ToastController, type Animation } from '@ionic/angular';
+
+import type { EntryValues, ListEntry } from '../core/list/anilist-list';
+import { ListService, type OnSaved } from '../core/list/list.service';
+import { changeLabel, sameValues, valuesBefore, type SavedWrite } from '../core/list/undo-values';
+
+/** How long the message stays (B1.6). */
+export const UNDO_MS = 5000;
+/** Room for the message with large text, above the phone's bottom buttons. */
+const MESSAGE_ROOM = 160;
+
+interface TrackOptions {
+  /** The episode count the card showed before a tap on +1 or −1. */
+  from?: number;
+  /** The card that was tapped, when it stays on the screen. */
+  card?: HTMLElement;
+  /** Runs once the change is taken back. */
+  undone?: () => Promise<unknown>;
+}
+
+interface Offer {
+  after: ListEntry;
+  old: Partial<EntryValues>;
+  toast: HTMLIonToastElement;
+  /** What had the focus when the message came. */
+  pressed: Element | null;
+}
+
+/**
+ * "Episode 9 → 10 · Undo" (B1.6): the way back from the last change of the list, for about five seconds after AniList has
+ * saved it. The message closes at the next change, also one made elsewhere that a refresh brings.
+ */
+@Injectable({ providedIn: 'root' })
+export class UndoService {
+  private readonly list = inject(ListService);
+  private readonly toasts = inject(ToastController);
+  private readonly alerts = inject(AlertController);
+  /** Counts the changes asked for. Only the last one can be taken back. */
+  private changes = 0;
+  /** What the message on the screen takes back. */
+  private readonly offer = signal<Offer | null>(null);
+  /** Ends when the last message has left the screen, so there are never two. */
+  private gone: Promise<unknown> = Promise.resolve();
+
+  constructor() {
+    effect(() => {
+      const offer = this.offer();
+      if (!offer) return;
+      const entry = this.list.entries()?.find(({ id }) => id === offer.after.id);
+      const edits = [this.list.statusEdits(), this.list.progressEdits(), this.list.scoreEdits(), this.list.addEdits()];
+      const newChange = edits.some((map) => [...map.values()].some(({ pending }) => pending !== null));
+      if (newChange || !entry || !sameValues(entry, offer.after)) untracked(() => this.close());
+    });
+  }
+
+  /**
+   * Runs one change the user asked for, and offers Undo once all of it is saved. `change` gives the function it gets to
+   * each write it makes: a "Completed" and the score after it are one change. A change that failed offers nothing.
+   */
+  async track(
+    title: string,
+    change: (onSaved: OnSaved) => Promise<unknown>,
+    { from, card, undone }: TrackOptions = {},
+  ): Promise<void> {
+    this.close();
+    const turn = ++this.changes;
+    const writes: SavedWrite[] = [];
+    await change((write) => writes.push(write));
+    // Between two writes of one change a refresh may have brought other values: those are not ours to take back.
+    const apart = writes.some(({ before }, i) => i > 0 && !sameValues(writes[i - 1].after, before));
+    const old = writes.length && !apart ? valuesBefore(writes, from) : null;
+    if (!old) return;
+    await this.gone;
+    if (turn !== this.changes) return;
+    const last = writes[writes.length - 1];
+    const pressed = document.activeElement;
+    const toast = await this.toasts.create({
+      header: title,
+      message: changeLabel(last, old),
+      duration: UNDO_MS,
+      position: 'bottom',
+      positionAnchor: card && wouldCover(card) ? card : undefined,
+      color: 'dark',
+      cssClass: 'undo',
+      animated: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+      enterAnimation: slideIn,
+      buttons: [{ text: 'Undo', handler: () => this.takeBack(offer, title, undone) }],
+    });
+    const offer: Offer = { after: last.after, old, toast, pressed };
+    if (turn !== this.changes) {
+      toast.remove();
+      return;
+    }
+    this.offer.set(offer);
+    this.gone = toast.onDidDismiss().then(() => this.offer.update((shown) => (shown === offer ? null : shown)));
+    await toast.present();
+  }
+
+  private close(): void {
+    const offer = this.offer();
+    this.offer.set(null);
+    void offer?.toast.dismiss();
+  }
+
+  private takeBack(offer: Offer, title: string, undone?: () => Promise<unknown>): void {
+    if (this.offer() !== offer) return; // It is closing already: a newer change was asked for.
+    this.offer.set(null);
+    // The button goes away with the message, and a screen reader would lose its place (B7.3). A field stays closed.
+    if (offer.pressed instanceof HTMLButtonElement) offer.pressed.focus({ preventScroll: true });
+    void this.list.restore(offer.after, offer.old).then(async ({ done, problem }) => {
+      if (done) await undone?.();
+      // The card says it too, but with another status it is in another tab.
+      if (!problem || !offer.old.status) return;
+      const alert = await this.alerts.create({ header: title, message: problem, buttons: ['OK'] });
+      await alert.present();
+    });
+  }
+}
+
+/**
+ * A card near the bottom of the screen: over it, the message would catch the next quick +1, on "Undo" even. It then
+ * stands above the card, if there is room.
+ */
+function wouldCover(card: HTMLElement): boolean {
+  const { top, bottom } = card.getBoundingClientRect();
+  return bottom > window.innerHeight - MESSAGE_ROOM && top > 2 * MESSAGE_ROOM;
+}
+
+/** Up into its place in 250 ms, as the app's other parts come in. Ionic's own takes 400, over the app's 150 to 300. */
+function slideIn(toast: HTMLElement, { bottom }: { bottom: string }): Animation {
+  const wrapper = toast.shadowRoot?.querySelector<HTMLElement>('.toast-wrapper');
+  const animation = createAnimation().duration(250).easing('cubic-bezier(0.2, 0.8, 0.2, 1)');
+  if (!wrapper) return animation;
+  wrapper.style.transform = `translateY(${bottom})`;
+  return animation
+    .addElement(wrapper)
+    .fromTo('transform', `translateY(calc(${bottom} + 8px))`, `translateY(${bottom})`)
+    .fromTo('opacity', '0.01', '1');
+}

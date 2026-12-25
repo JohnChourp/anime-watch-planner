@@ -16,6 +16,8 @@ connection (HTTPS):
 
 - **Who you are:** the token, to read your AniList user id and name and your anime list.
 - **The changes you make:** an anime you add, its status, the episodes you have watched and your score.
+  **Undo** sends what a change altered as it was before, which can include the start and finish dates and the number of
+  rewatches.
 - **What you search for:** the words you type when you search AniList for an anime. Searching your own list stays on
   your device.
 

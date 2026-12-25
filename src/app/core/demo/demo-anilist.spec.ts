@@ -7,6 +7,7 @@ import {
   saveProgress,
   saveScore,
   saveStatus,
+  saveValues,
   searchAnime,
 } from '../list/anilist-list';
 import { buildNextView } from '../next/next-view';
@@ -56,6 +57,19 @@ describe('the demo (6.4 Β)', () => {
     expect(done).toMatchObject({ status: 'COMPLETED', completedAt: { year: new Date().getFullYear() } });
     const rewatch = await byTitle('Snowfall Protocol');
     expect(await saveProgress(DEMO_TOKEN, rewatch.id, 12, anilistFetch, {})).toMatchObject({ status: 'REPEATING' });
+  });
+
+  it('takes a "Completed" back with its finish date and rewatch count (B1.6)', async () => {
+    const couriers = await byTitle('Moss Kingdom Couriers');
+    const { status, progress, repeat, startedAt } = couriers;
+    await saveProgress(DEMO_TOKEN, couriers.id, 13, anilistFetch, {}, 'COMPLETED');
+    const old = { status, progress, repeat, startedAt, completedAt: null };
+    const none = { year: null, month: null, day: null };
+    expect(await saveValues(DEMO_TOKEN, couriers.id, old, anilistFetch, {})).toMatchObject({
+      ...old,
+      completedAt: none,
+    });
+    expect(network).not.toHaveBeenCalled();
   });
 
   it('starts again from the same list', async () => {

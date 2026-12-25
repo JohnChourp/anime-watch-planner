@@ -14,11 +14,14 @@ import {
   saveProgress,
   saveScore,
   saveStatus,
+  saveValues,
+  type EntryValues,
   type ListEntry,
   type ListStatus,
   type Media,
 } from './anilist-list';
 import { CACHE_VERSION, ListStore, type CachedList } from './list-store';
+import { sameValues, type SavedWrite } from './undo-values';
 
 /** The "monthly" refresh: a saved list older than this is fetched again in full. */
 export const LIST_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -51,6 +54,9 @@ interface ProgressEdit {
 
 /** The score of one entry on its way to AniList (B1.1). Only problems stay after it is sent. */
 type ScoreEdit = ProgressEdit;
+
+/** Hears of the write that saved a change (B1.6). Not called when nothing was sent, or a newer tap took over. */
+export type OnSaved = (write: SavedWrite) => void;
 
 /**
  * The user's AniList list, kept on the device. It loads the saved copy at once and fetches the whole list again
@@ -191,7 +197,7 @@ export class ListService {
   }
 
   /** Taps on one title coalesce. Confirmed writes and refreshes use the same serial queue. */
-  async changeStatus(id: number, status: ListStatus): Promise<void> {
+  async changeStatus(id: number, status: ListStatus, onSaved?: OnSaved): Promise<void> {
     const userId = this.auth.viewer()?.id;
     const token = this.auth.accessToken();
     const entry = this.cache()?.entries.find((item) => item.id === id);
@@ -270,7 +276,7 @@ export class ListService {
         });
         if (!sameSession()) return;
         if (confirmed.media.id !== existing.media.id) throw new Error('AniList returned a different title.');
-        this.reconcileReply(existing, confirmed, 'status');
+        this.reconcileReply(existing, confirmed);
         // Only this entry was checked. Advancing the list watermark could skip other titles changed on AniList.
         await this.save(
           {
@@ -282,6 +288,7 @@ export class ListService {
         // Newer taps must see the result of any reads queued between the two edits.
         if (sameSession() && current()) {
           this.setStatusEdit(id, remoteConfirmation);
+          onSaved?.({ before: existing, after: confirmed, sent: 'status' });
         }
       } catch (error) {
         if (!sameSession()) return;
@@ -319,7 +326,7 @@ export class ListService {
    * the known episode count. Resolves true once AniList holds this value, false when it was not saved or a newer
    * tap took over. With `status`, the same write also sends the status (task 4.5, the last episode).
    */
-  async changeProgress(id: number, progress: number, status?: ListStatus): Promise<boolean> {
+  async changeProgress(id: number, progress: number, status?: ListStatus, onSaved?: OnSaved): Promise<boolean> {
     const userId = this.auth.viewer()?.id;
     const token = this.auth.accessToken();
     const entry = this.cache()?.entries.find((item) => item.id === id);
@@ -402,12 +409,13 @@ export class ListService {
         if (confirmed.media.id !== existing.media.id) throw new Error('AniList returned a different title.');
         this.unconfirmedProgress.delete(mediaId);
         // The reply is the whole entry as AniList has it now, status included.
-        this.reconcileReply(existing, confirmed, 'progress');
+        this.reconcileReply(existing, confirmed);
         // Only this entry was checked, so the watermark stays where it was.
         await this.save({ ...cache, entries: cache.entries.map((item) => (item.id === id ? confirmed : item)) }, [
           mediaId,
         ]);
         saved = sameSession() && current();
+        if (saved) onSaved?.({ before: existing, after: confirmed, sent: 'progress' });
       } catch (error) {
         if (!sameSession()) return;
         if (error instanceof RateLimitedError && !alreadyUnconfirmed) this.unconfirmedProgress.delete(mediaId);
@@ -443,7 +451,7 @@ export class ListService {
    * of the last choice, through the same serial queue and gate as the other edits. Resolves true once AniList holds
    * this score, false when it was not saved or a newer choice took over.
    */
-  async changeScore(id: number, score: number): Promise<boolean> {
+  async changeScore(id: number, score: number, onSaved?: OnSaved): Promise<boolean> {
     const userId = this.auth.viewer()?.id;
     const token = this.auth.accessToken();
     const entry = this.cache()?.entries.find((item) => item.id === id);
@@ -517,12 +525,13 @@ export class ListService {
         if (confirmed.media.id !== existing.media.id) throw new Error('AniList returned a different title.');
         this.unconfirmedScores.delete(mediaId);
         // The reply is the whole entry as AniList has it now, status and episodes included.
-        this.reconcileReply(existing, confirmed, 'score');
+        this.reconcileReply(existing, confirmed);
         // Only this entry was checked, so the watermark stays where it was.
         await this.save({ ...cache, entries: cache.entries.map((item) => (item.id === id ? confirmed : item)) }, [
           mediaId,
         ]);
         saved = sameSession() && current();
+        if (saved) onSaved?.({ before: existing, after: confirmed, sent: 'score' });
       } catch (error) {
         if (!sameSession()) return;
         if (error instanceof RateLimitedError && !alreadyUnconfirmed) this.unconfirmedScores.delete(mediaId);
@@ -546,6 +555,132 @@ export class ListService {
       }
     });
     return saved;
+  }
+
+  /**
+   * Undo (B1.6): puts back the values one change altered, in one write through the same queue and gate. `after` is the
+   * entry as that change left it: when it has other values by now, nothing is sent. A newer tap does not cancel this
+   * write, as it sets only one of the values; its own write follows. `problem` is for the user, on the card too.
+   */
+  async restore(after: ListEntry, old: Partial<EntryValues>): Promise<{ done: boolean; problem?: string }> {
+    const userId = this.auth.viewer()?.id;
+    const token = this.auth.accessToken();
+    if (!userId || !token || this.cache()?.userId !== userId || this.auth.status() !== 'signedIn') {
+      return { done: false };
+    }
+    const id = after.id;
+    const mediaId = after.media.id;
+    const generation = this.generation;
+    const sameSession = () =>
+      this.generation === generation &&
+      this.auth.status() === 'signedIn' &&
+      this.auth.viewer()?.id === userId &&
+      this.auth.accessToken() === token;
+    // It shows on the card as a change of the first of these values: the episodes, the status or the score.
+    let edit: StatusEdit | ProgressEdit | undefined;
+    const note = (message: string, problem = false) => {
+      const common = { mediaId, message, problem };
+      if (old.progress !== undefined) {
+        this.setProgressEdit(id, (edit = { ...common, pending: problem ? null : old.progress }));
+      } else if (old.status) {
+        this.setStatusEdit(id, (edit = { ...common, pending: problem ? null : old.status }));
+      } else {
+        this.setScoreEdit(id, (edit = { ...common, pending: problem ? null : (old.score ?? null) }));
+      }
+    };
+    note(`Saving to ${this.place()}…`);
+    let done = false;
+    let problem: string | undefined;
+    // Counted as a read: until it ends, a tap on the value shown now cannot be taken as "nothing to change".
+    await this.runRead(async () => {
+      if (!sameSession()) return;
+      const before = this.cache()?.entries.find((item) => item.id === id);
+      if (!before || !sameValues(before, after)) {
+        problem = 'This title was changed elsewhere meanwhile, so nothing was undone.';
+        return;
+      }
+      const wasMarked = this.store.needsRefresh;
+      let storageBlocked = false;
+      const send: typeof fetch = async (url, init) => {
+        if (!sameSession()) throw new Error('Undo cancelled.');
+        try {
+          await this.store.markBeforeEdit();
+        } catch (error) {
+          storageBlocked = true;
+          throw error;
+        }
+        if (!sameSession()) throw new Error('Undo cancelled.');
+        if (old.progress !== undefined) this.unconfirmedProgress.add(mediaId);
+        if (old.status) this.unconfirmedWrites.set(mediaId, before.status);
+        if (old.score !== undefined) this.unconfirmedScores.add(mediaId);
+        return this.fetchFn(url, init);
+      };
+      /** The status AniList answers with, once the list has the whole reply. */
+      const write = async (values: Partial<EntryValues>) => {
+        const confirmed = await saveValues(token, id, values, send, {
+          onWait: (seconds) => {
+            if (sameSession() && this.isShown(id, edit)) note(`AniList is busy. Waiting ${seconds} s…`);
+          },
+        });
+        const cache = this.cache();
+        if (!sameSession() || !cache) throw new Error('Undo cancelled.');
+        if (confirmed.media.id !== mediaId) throw new Error('AniList returned a different title.');
+        this.reconcileReply(before, confirmed);
+        // Only this entry was checked, so the watermark stays where it was.
+        await this.save({ ...cache, entries: cache.entries.map((item) => (item.id === id ? confirmed : item)) }, [
+          mediaId,
+        ]);
+        return confirmed.status;
+      };
+      try {
+        const status = await write(old);
+        if (old.status && status !== old.status) {
+          // At its last episode AniList can mark the title Completed whatever it was sent (4.5): once more, without it.
+          const { status: oldStatus, repeat, startedAt, completedAt } = old;
+          const again = await write({
+            status: oldStatus,
+            ...(repeat === undefined ? {} : { repeat }),
+            ...(startedAt === undefined ? {} : { startedAt }),
+            ...(completedAt === undefined ? {} : { completedAt }),
+          });
+          if (again !== oldStatus) throw new Error('AniList did not confirm the old status.');
+        }
+        done = true;
+      } catch (error) {
+        if (!sameSession()) return;
+        if (error instanceof RateLimitedError) {
+          // Nothing was saved, and the change before this one was confirmed.
+          this.unconfirmedProgress.delete(mediaId);
+          this.unconfirmedWrites.delete(mediaId);
+          this.unconfirmedScores.delete(mediaId);
+        }
+        if (!wasMarked && this.store.needsRefresh && !this.hasUnconfirmed() && !this.unsavedMediaIds().size) {
+          await this.store.clearMarker().catch(() => undefined); // If removal fails, the next launch rechecks.
+        }
+        if (!sameSession()) return;
+        if (error instanceof UnauthorizedError) {
+          await this.auth.expire();
+          return;
+        }
+        problem = storageBlocked
+          ? 'Nothing was undone. Check device storage, then change it by hand.'
+          : error instanceof RateLimitedError
+            ? 'AniList is busy, so it was not undone. Change it by hand in a minute.'
+            : 'Could not confirm the undo. Check this title and change it by hand, or refresh your list.';
+      }
+    });
+    // A newer tap owns what the card shows now.
+    if (this.isShown(id, edit)) {
+      if (problem && sameSession()) note(problem, true);
+      else if (old.progress !== undefined) this.setProgressEdit(id, null);
+      else if (old.status) this.setStatusEdit(id, null);
+      else this.setScoreEdit(id, null);
+    }
+    return { done, problem };
+  }
+
+  private isShown(id: number, edit: StatusEdit | ProgressEdit | undefined): boolean {
+    return [this.statusEdits(), this.progressEdits(), this.scoreEdits()].some((edits) => edits.get(id) === edit);
   }
 
   /**
@@ -902,22 +1037,18 @@ export class ListService {
   }
 
   /**
-   * The reply to one write carries the whole entry. It must not hide that the score (B1.1), or the status or episodes
-   * sent before a score, did not arrive: such a problem stays while its value is unchanged.
+   * The reply to one write carries the whole entry. It must not hide that another change of the title did not arrive: a
+   * problem with the status, the episodes or the score stays while that value is what it was (1amndjnv06t).
    */
-  private reconcileReply(before: ListEntry, after: ListEntry, sent: 'status' | 'progress' | 'score'): void {
+  private reconcileReply(before: ListEntry, after: ListEntry): void {
     const id = before.id;
     const status = this.statusEdits().get(id);
     const progress = this.progressEdits().get(id);
     const score = this.scoreEdits().get(id);
     this.reconcileStatusEdits([after]);
-    if (sent !== 'score') {
-      if (score?.problem && after.score === before.score) this.setScoreEdit(id, score);
-      return;
-    }
-    const sameStatus = after.status === before.status;
-    if (status?.problem && sameStatus) this.setStatusEdit(id, status);
-    if (progress?.problem && sameStatus && after.progress === before.progress) this.setProgressEdit(id, progress);
+    if (status?.problem && after.status === before.status) this.setStatusEdit(id, status);
+    if (progress?.problem && after.progress === before.progress) this.setProgressEdit(id, progress);
+    if (score?.problem && after.score === before.score) this.setScoreEdit(id, score);
   }
 
   /** A read confirms the server state. Keep newer taps and feedback for any titles the read did not cover. */

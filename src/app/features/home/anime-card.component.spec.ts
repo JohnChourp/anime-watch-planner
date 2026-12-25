@@ -72,7 +72,7 @@ describe('AnimeCardComponent +1 on the last episode', () => {
     await card['plusOne']();
     expect(order).toEqual(['ask', 'write']);
     expect(alerts.create).toHaveBeenCalledWith(expect.objectContaining({ backdropDismiss: false }));
-    expect(list.changeProgress).toHaveBeenCalledExactlyOnceWith(1, 12, 'COMPLETED');
+    expect(list.changeProgress).toHaveBeenCalledExactlyOnceWith(1, 12, 'COMPLETED', expect.any(Function));
     expect(list.changeStatus).not.toHaveBeenCalled();
   });
 
@@ -80,7 +80,7 @@ describe('AnimeCardComponent +1 on the last episode', () => {
     const { card, list, order } = setUp('PLANNING', { role: 'cancel' });
     await card['plusOne']();
     expect(order).toEqual(['ask', 'write']);
-    expect(list.changeProgress).toHaveBeenCalledExactlyOnceWith(1, 12, 'PLANNING');
+    expect(list.changeProgress).toHaveBeenCalledExactlyOnceWith(1, 12, 'PLANNING', expect.any(Function));
     expect(list.changeStatus).not.toHaveBeenCalled();
   });
 
@@ -88,13 +88,13 @@ describe('AnimeCardComponent +1 on the last episode', () => {
     const { card, list, alerts } = setUp('CURRENT');
     await Promise.all([card['plusOne'](), card['plusOne']()]);
     expect(alerts.create).toHaveBeenCalledTimes(1);
-    expect(list.changeProgress).toHaveBeenCalledExactlyOnceWith(1, 12, 'COMPLETED');
+    expect(list.changeProgress).toHaveBeenCalledExactlyOnceWith(1, 12, 'COMPLETED', expect.any(Function));
   });
 
   it('"Not now" puts the status back once when AniList still answers Completed', async () => {
     const { card, list } = setUp('PLANNING', { role: 'cancel', answered: 'COMPLETED' });
     await card['plusOne']();
-    expect(list.changeStatus).toHaveBeenCalledExactlyOnceWith(1, 'PLANNING');
+    expect(list.changeStatus).toHaveBeenCalledExactlyOnceWith(1, 'PLANNING', expect.any(Function));
   });
 
   it('puts nothing back when the last episode was not saved', async () => {
@@ -107,13 +107,13 @@ describe('AnimeCardComponent +1 on the last episode', () => {
     const { card, list, alerts } = setUp('CURRENT', { from: 10 });
     await card['plusOne']();
     expect(alerts.create).not.toHaveBeenCalled();
-    expect(list.changeProgress).toHaveBeenCalledExactlyOnceWith(1, 11);
+    expect(list.changeProgress).toHaveBeenCalledExactlyOnceWith(1, 11, undefined, expect.any(Function));
   });
 
   it('never asks for a rewatch (known limit: the rewatch count is not changed here)', async () => {
     const { card, list, alerts } = setUp('REPEATING');
     await card['plusOne']();
-    expect(list.changeProgress).toHaveBeenCalledExactlyOnceWith(1, 12);
+    expect(list.changeProgress).toHaveBeenCalledExactlyOnceWith(1, 12, undefined, expect.any(Function));
     expect(alerts.create).not.toHaveBeenCalled();
   });
 });

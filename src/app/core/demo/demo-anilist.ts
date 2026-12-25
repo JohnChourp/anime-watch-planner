@@ -1,4 +1,4 @@
-import type { ListStatus } from '../list/anilist-list';
+import type { ListDate, ListStatus } from '../list/anilist-list';
 
 import { demoEntries, demoMedia, listDate, type DemoEntry, type DemoMedia } from './demo-list';
 import { DEMO_VIEWER } from './demo-session';
@@ -9,6 +9,10 @@ interface Variables {
   status?: ListStatus;
   progress?: number;
   scoreRaw?: number;
+  /** These three come only with Undo (B1.6). */
+  repeat?: number;
+  startedAt?: ListDate;
+  completedAt?: ListDate;
   search?: string;
 }
 
@@ -60,7 +64,7 @@ export class DemoAniList {
   }
 
   /** As AniList: the last episode completes a title, and a finished title has all its episodes and a finish date. */
-  private save({ id, mediaId, status, progress, scoreRaw }: Variables, now: number): DemoEntry | null {
+  private save({ id, mediaId, status, progress, scoreRaw, ...undo }: Variables, now: number): DemoEntry | null {
     const before = this.entries.find((entry) => entry.id === id || entry.media.id === mediaId);
     const media = before?.media ?? this.media.get(mediaId ?? NaN);
     if (!media) return null;
@@ -72,10 +76,10 @@ export class DemoAniList {
       status: next,
       progress: progress ?? (finished ? media.episodes : (before?.progress ?? 0)),
       score: scoreRaw === undefined ? (before?.score ?? 0) : scoreRaw / 10,
-      repeat: before?.repeat ?? 0,
+      repeat: undo.repeat ?? before?.repeat ?? 0,
       updatedAt: Math.round(now / 1000),
-      startedAt: before?.startedAt ?? (next === 'PLANNING' ? null : listDate(now)),
-      completedAt: finished ? listDate(now) : (before?.completedAt ?? null),
+      startedAt: undo.startedAt ?? before?.startedAt ?? (next === 'PLANNING' ? null : listDate(now)),
+      completedAt: undo.completedAt ?? (finished ? listDate(now) : (before?.completedAt ?? null)),
       media,
     };
     this.entries = [...this.entries.filter((entry) => entry !== before), after];

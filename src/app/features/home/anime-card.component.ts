@@ -1,12 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, output } from '@angular/core';
 import { AlertController, IonSpinner, ModalController } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth/auth.service';
 import { nextEpisode, nextEpisodeLabel } from '../../core/list/airing';
-import type { ListEntry } from '../../core/list/anilist-list';
-import { ListService } from '../../core/list/list.service';
+import type { ListEntry, ListStatus } from '../../core/list/anilist-list';
+import { ListService, type OnSaved } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
 import { windowRole } from '../../shared/screen-title.directive';
+import { UndoService } from '../../shared/undo.service';
 
 import { ScorePickerComponent } from './score-picker.component';
 import { ScoreSheetComponent } from './score-sheet.component';
@@ -40,6 +41,8 @@ export class AnimeCardComponent {
   protected readonly auth = inject(AuthService);
   private readonly alerts = inject(AlertController);
   private readonly modals = inject(ModalController);
+  private readonly undo = inject(UndoService);
+  private readonly card = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   /** True while the last-episode question is open or its write is on its way (task 4.5). */
   private asking = false;
   protected readonly statuses = STATUS_CHOICES;
@@ -71,20 +74,44 @@ export class AnimeCardComponent {
     const progress = this.progress() + 1;
     if (!this.canStep(progress)) return;
     if (progress !== entry.media.episodes || entry.status === 'COMPLETED' || entry.status === 'REPEATING') {
-      await this.list.changeProgress(entry.id, progress);
+      await this.step(progress);
       return;
     }
     // A second quick tap must not open a second question while the first one is on its way.
     if (this.asking) return;
     this.asking = true;
     try {
-      await this.askLastEpisode(entry, progress);
+      // The answer, the status put back and the score are one change, so one Undo takes all of it back (B1.6).
+      await this.undo.track(this.title(), (onSaved) => this.askLastEpisode(entry, progress, onSaved), {
+        from: progress - 1,
+        card: this.card,
+      });
     } finally {
       this.asking = false;
     }
   }
 
-  private async askLastEpisode(entry: ListEntry, progress: number): Promise<void> {
+  protected async minusOne(): Promise<void> {
+    await this.step(this.progress() - 1);
+  }
+
+  /** One tap on +1 or −1, with Undo once it is saved (B1.6). */
+  private step(progress: number): Promise<void> {
+    const change = (onSaved: OnSaved) => this.list.changeProgress(this.entry().id, progress, undefined, onSaved);
+    return this.undo.track(this.title(), change, { from: this.progress(), card: this.card });
+  }
+
+  protected async chooseStatus(status: ListStatus): Promise<void> {
+    const change = (onSaved: OnSaved) => this.list.changeStatus(this.entry().id, status, onSaved);
+    await this.undo.track(this.title(), change, { card: this.card });
+  }
+
+  protected async chooseScore(score: number): Promise<void> {
+    const change = (onSaved: OnSaved) => this.list.changeScore(this.entry().id, score, onSaved);
+    await this.undo.track(this.title(), change, { card: this.card });
+  }
+
+  private async askLastEpisode(entry: ListEntry, progress: number, onSaved: OnSaved): Promise<void> {
     const alert = await this.alerts.create({
       header: 'Mark as Completed?',
       message: `That is the last episode of ${this.title()}.`,
@@ -98,17 +125,17 @@ export class AnimeCardComponent {
     const { role } = await alert.onDidDismiss();
     const kept = this.entry().status;
     const status = role === 'confirm' ? 'COMPLETED' : kept;
-    const saved = await this.list.changeProgress(entry.id, progress, status);
+    const saved = await this.list.changeProgress(entry.id, progress, status, onSaved);
     const latest = this.list.entries()?.find((item) => item.id === entry.id);
-    if (saved && latest && latest.status !== status) await this.list.changeStatus(latest.id, status);
-    if (saved && role === 'confirm') await this.askScore(entry.id);
+    if (saved && latest && latest.status !== status) await this.list.changeStatus(latest.id, status, onSaved);
+    if (saved && role === 'confirm') await this.askScore(entry.id, onSaved);
   }
 
   /**
    * The score question (B1.1), once AniList holds "Completed" and only for a title with no score yet. Asked earlier, it
    * would cover a "Completed" that failed. Skip or a swipe sends nothing.
    */
-  private async askScore(id: number): Promise<void> {
+  private async askScore(id: number, onSaved: OnSaved): Promise<void> {
     const entry = this.list.entries()?.find((item) => item.id === id);
     if (entry?.status !== 'COMPLETED' || this.list.shownScore(entry) !== 0) return;
     const sheet = await this.modals.create({
@@ -122,11 +149,12 @@ export class AnimeCardComponent {
     await sheet.present();
     const { data, role } = await sheet.onDidDismiss<number>();
     if (role !== 'score' || !data) return;
-    await this.list.changeScore(id, data);
+    await this.list.changeScore(id, data, onSaved);
     // The card has left for the Completed tab, so its own message is out of sight.
     const { problem, message } = this.list.scoreEdits().get(id) ?? {};
     if (!problem) return;
     const alert = await this.alerts.create({ header: this.title(), message, buttons: ['OK'] });
     await alert.present();
+    await alert.onDidDismiss();
   }
 }
