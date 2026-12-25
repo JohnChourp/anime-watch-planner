@@ -118,6 +118,24 @@ describe('DetailsService (B1.2)', () => {
     }
   });
 
+  it('does not send a waiting read after the session has ended', async () => {
+    useReply(() => new Response('{}', { status: 429, headers: { 'Retry-After': '5' } }));
+    await service.load(1);
+    sent.length = 0;
+    vi.useFakeTimers();
+    try {
+      const loading = service.load(2);
+      await vi.advanceTimersByTimeAsync(0);
+      token = null;
+      await vi.advanceTimersByTimeAsync(5000);
+      await loading;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(sent).toEqual([]);
+    expect(expire).not.toHaveBeenCalled();
+  });
+
   it('keeps the answer of a call that was already sent when its page closed', async () => {
     let arrive = (_: Response) => undefined as void;
     useReply(() => new Promise<Response>((resolve) => (arrive = resolve)));

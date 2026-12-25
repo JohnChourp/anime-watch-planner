@@ -14,7 +14,8 @@ export type DetailsState =
 /**
  * What the list on the phone does not have about an anime (B1.2): its summary, its main studios and its end date. Asked
  * for when the page of that anime opens, and kept in memory: one call for each anime while the app runs. A call that
- * failed is sent again only when the user asks, and one still waiting for AniList is not sent once its page is closed.
+ * failed is sent again only when the user asks, and one still waiting for AniList is not sent once its page is closed or
+ * the session has ended.
  */
 @Injectable({ providedIn: 'root' })
 export class DetailsService {
@@ -54,8 +55,8 @@ export class DetailsService {
     set({ state: 'loading', message: 'Loading the summary…' });
     let dropped = false;
     const send: typeof fetch = (url, init) => {
-      dropped = this.askedWith !== token || ![...this.pages].some((page) => page.mediaId === mediaId);
-      return dropped ? Promise.reject(new Error('Page closed.')) : this.fetchFn(url, init);
+      dropped = this.auth.accessToken() !== token || ![...this.pages].some((page) => page.mediaId === mediaId);
+      return dropped ? Promise.reject(new Error('Not needed any more.')) : this.fetchFn(url, init);
     };
     try {
       const details = await fetchDetails(token, mediaId, send, {
