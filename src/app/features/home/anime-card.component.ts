@@ -7,7 +7,9 @@ import { nextEpisode, nextEpisodeLabel } from '../../core/list/airing';
 import type { ListEntry, ListStatus } from '../../core/list/anilist-list';
 import { ListService, type OnSaved } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
+import { CountMotionDirective } from '../../shared/count-motion.directive';
 import { HapticsService } from '../../shared/haptics.service';
+import { justCompleted } from '../../shared/just-completed';
 import { windowRole } from '../../shared/screen-title.directive';
 import { UndoService } from '../../shared/undo.service';
 
@@ -27,8 +29,8 @@ import { SwipeRowComponent } from './swipe-row.component';
   templateUrl: 'anime-card.component.html',
   styleUrls: ['anime-card.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'card' },
-  imports: [IonSpinner, ScorePickerComponent, SwipeRowComponent],
+  host: { class: 'card', '[attr.data-anime]': 'entry().media.id' },
+  imports: [CountMotionDirective, IonSpinner, ScorePickerComponent, SwipeRowComponent],
 })
 export class AnimeCardComponent {
   readonly entry = input.required<ListEntry>();
@@ -62,6 +64,7 @@ export class AnimeCardComponent {
   private readonly status = computed(
     () => this.list.statusEdits().get(this.entry().id)?.pending ?? this.entry().status,
   );
+  protected readonly check = justCompleted(this.entry, this.list);
   protected readonly progressLabel = computed(() => `${this.progress()} / ${this.entry().media.episodes ?? '?'}`);
   /** When the next episode airs, for a show watched while it airs (B2.1); no AniList call. */
   protected readonly nextEpisode = computed(() =>

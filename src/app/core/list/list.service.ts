@@ -40,6 +40,8 @@ export interface AddEdit {
 interface StatusEdit {
   mediaId: number;
   pending: ListStatus | null;
+  /** Undo puts this status back (B1.6). */
+  undo?: boolean;
   message: string;
   problem?: boolean;
 }
@@ -48,6 +50,8 @@ interface StatusEdit {
 interface ProgressEdit {
   mediaId: number;
   pending: number | null;
+  /** The status sent along with the last episode (4.5): AniList can answer "Completed" over it. */
+  status?: ListStatus;
   message: string;
   problem?: boolean;
 }
@@ -348,7 +352,7 @@ export class ListService {
       this.auth.status() === 'signedIn' &&
       this.auth.viewer()?.id === userId &&
       this.auth.accessToken() === token;
-    let edit: ProgressEdit = { mediaId, pending: progress, message: `Saving to ${this.place()}…` };
+    let edit: ProgressEdit = { mediaId, pending: progress, status, message: `Saving to ${this.place()}…` };
     const current = () => this.progressEdits().get(id) === edit;
     this.setProgressEdit(id, edit);
     await new Promise((resolve) => setTimeout(resolve, 250));
@@ -398,7 +402,7 @@ export class ListService {
           {
             onWait: (seconds) => {
               if (current() && sameSession()) {
-                edit = { mediaId, pending: progress, message: `AniList is busy. Waiting ${seconds} s…` };
+                edit = { mediaId, pending: progress, status, message: `AniList is busy. Waiting ${seconds} s…` };
                 this.setProgressEdit(id, edit);
               }
             },
@@ -581,7 +585,7 @@ export class ListService {
     const show = (message: string) => {
       const edit = { mediaId, message };
       if (old.progress !== undefined) this.setProgressEdit(id, { ...edit, pending: old.progress });
-      if (old.status) this.setStatusEdit(id, { ...edit, pending: old.status });
+      if (old.status) this.setStatusEdit(id, { ...edit, pending: old.status, undo: true });
       if (old.score !== undefined) this.setScoreEdit(id, { ...edit, pending: old.score });
       return this.editsOf(id);
     };

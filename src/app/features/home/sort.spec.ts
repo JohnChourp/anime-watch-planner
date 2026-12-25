@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { ModalController } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth/auth.service';
@@ -74,7 +74,10 @@ async function setUp(order?: SortOrder, entries = planned()) {
   };
   const modals = { create: vi.fn(async (_options: object) => modal), dismiss: vi.fn(async () => true) };
   TestBed.configureTestingModule({
-    providers: [provideRouter([]), { provide: ModalController, useValue: modals }],
+    providers: [
+      provideRouter(['home', 'next'].map((path) => ({ path, children: [] }))),
+      { provide: ModalController, useValue: modals },
+    ],
   });
   TestBed.overrideProvider(ListService, { useValue: list });
   TestBed.overrideProvider(AuthService, { useValue: auth });
@@ -87,7 +90,8 @@ async function setUp(order?: SortOrder, entries = planned()) {
     onSearch(value: string): void;
     refresh(event: object): Promise<void>;
     openSort(): Promise<void>;
-    ionViewWillEnter(): void;
+    ionViewWillLeave(): void;
+    ionViewDidEnter(): void;
   };
   const element = fixture.nativeElement as HTMLElement;
   const texts = (selector: string) =>
@@ -96,10 +100,21 @@ async function setUp(order?: SortOrder, entries = planned()) {
     action();
     fixture.detectChanges();
   };
+  /** To another page and back, as Ionic and the router tell it: after a swipe on iOS, Ionic comes first. */
+  const leaveAndComeBack = async ({ swipe = false } = {}) => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/next');
+    page.ionViewWillLeave();
+    if (swipe) page.ionViewDidEnter();
+    await router.navigateByUrl('/home');
+    show();
+    if (!swipe) page.ionViewDidEnter();
+  };
   show(() => page.chooseTab('PLANNING'));
   await settle();
   show();
   return {
+    leaveAndComeBack,
     page,
     view,
     list,
@@ -185,19 +200,23 @@ describe('HomePage orders (B1.3)', () => {
   });
 
   it('sorts again when the user changes tab, comes back to the page or the app, or clears the search', async () => {
-    const { page, view, show, titles, answer } = await setUp('changed');
+    const { page, view, show, titles, answer, leaveAndComeBack } = await setUp('changed');
     const first = () => titles()[0];
     answer(1, { updatedAt: 101 });
     show(() => page.chooseTab('CURRENT'));
     show(() => page.chooseTab('PLANNING'));
     expect(first()).toBe('Anime 1');
     answer(4, { updatedAt: 102 });
-    show(() => page.ionViewWillEnter());
+    await leaveAndComeBack();
     expect(first()).toBe('Anime 4');
+    answer(2, { updatedAt: 102 });
     answer(3, { updatedAt: 103 });
-    show(() => view.comeBack());
+    await leaveAndComeBack({ swipe: true });
     expect(first()).toBe('Anime 3');
-    answer(2, { updatedAt: 104 });
+    answer(4, { updatedAt: 104 });
+    show(() => view.comeBack());
+    expect(first()).toBe('Anime 4');
+    answer(2, { updatedAt: 105 });
     show(() => page.onSearch('anime'));
     show(() => page.onSearch(''));
     expect(first()).toBe('Anime 2');
@@ -212,11 +231,11 @@ describe('HomePage orders (B1.3)', () => {
   });
 
   it('moves nothing on the return while a card is open, and offers the sort', async () => {
-    const { page, view, show, titles, answer, offers } = await setUp('changed');
+    const { page, view, show, titles, answer, offers, leaveAndComeBack } = await setUp('changed');
     show(() => page.toggle(100));
     answer(1, { progress: 1, updatedAt: 99 });
     show(() => view.comeBack());
-    show(() => page.ionViewWillEnter());
+    await leaveAndComeBack();
     expect(titles()[0]).toBe('Anime 2');
     expect(offers()).toBe(true);
   });

@@ -18,14 +18,14 @@
   </ion-header>
 
   @if (auth.status() === 'loading') {
-  <section class="state">
+  <section class="state" animate.enter="app-enter">
     <ion-spinner name="crescent" aria-label="Loading"></ion-spinner>
   </section>
   } @else if (auth.status() === 'signedIn') {
   <ion-refresher slot="fixed" (ionRefresh)="refresh($event)">
     <ion-refresher-content></ion-refresher-content>
   </ion-refresher>
-  <section class="state">
+  <section class="state" animate.enter="app-enter">
     <h2>{{ signedInTitle() }}</h2>
     @if (demo()) {
     <p>Try anything: these anime are made up, and nothing is sent to AniList.</p>
@@ -96,7 +96,7 @@
         <button type="button" aria-label="Clear filters" (click)="clearFilter(); arranged.focus()">Clear</button>
       </div>
       } } @if (tabBacklog(); as left) {
-      <div class="backlog">
+      <div class="backlog" animate.enter="app-enter">
         <p>{{ left.label }}</p>
         @if (left.pace) {
         <p class="pace">{{ left.pace }}</p>
@@ -155,7 +155,7 @@
     <p class="credit">{{ credit() }}</p>
   </section>
   } @else {
-  <section class="state">
+  <section class="state" animate.enter="app-enter">
     <h2>Your AniList list will live here</h2>
     <p>Sign in to plan what to watch next. Your list stays on AniList.</p>
     @if (auth.message(); as message) {
