@@ -21,8 +21,13 @@ header {
   }
 }
 
-.cover {
+.frame {
   flex: none;
+  --app-check-size: 64px;
+}
+
+.cover {
+  display: block;
   width: 120px;
   height: 170px;
   border-radius: var(--app-radius-m);

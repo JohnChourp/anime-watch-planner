@@ -1,16 +1,19 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
   effect,
+  ElementRef,
   inject,
   Injector,
   linkedSignal,
   signal,
   untracked,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { Browser } from '@capacitor/browser';
 import {
   AlertController,
@@ -47,6 +50,7 @@ import { ScreenTitleDirective, windowRole } from '../../shared/screen-title.dire
 import { SearchbarNameDirective } from '../../shared/searchbar-name.directive';
 
 import { AnimeCardComponent } from './anime-card.component';
+import { CardMotion, type Gone } from './card-motion';
 import { SortSheetComponent } from './sort-sheet.component';
 
 /** The app's privacy policy (6.1): `PRIVACY.md` of this repository, the same address as in the stores. */
@@ -356,6 +360,12 @@ export class HomePage {
     return `${entries.length} anime · updated ${updatedLabel(checkedAt, Math.max(this.list.now(), checkedAt))}`;
   });
 
+  private readonly motion = new CardMotion(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement);
+  /** Another page is on the screen. What changes meanwhile is simply there when the user comes back. */
+  private away = false;
+  /** The tab, or the words of the search: a movement never goes from one to another. */
+  private readonly shownView = computed(() => (this.searching() ? `search ${this.words().join(' ')}` : this.tab()));
+
   /** Whether the page has the card of this entry now, in the tab or among the results of the search. */
   private onPage(id: number): boolean {
     if (this.searching()) return this.results().some((card) => card.entry.id === id);
@@ -369,12 +379,58 @@ export class HomePage {
     effect(() => {
       if (this.view.returns()) untracked(() => this.sortOnReturn());
     });
+    // Back on this page, from What next or Add for example. Not when Ionic says so: by then the place of the card is read,
+    // for its cover to land on (B7.4).
+    inject(Router)
+      .events.pipe(takeUntilDestroyed())
+      .subscribe((event) => {
+        if (event instanceof NavigationEnd && this.away) this.sortOnReturn();
+      });
+    this.moveCards();
   }
 
-  /** Back on this page, from What next or Add for example. */
   ionViewWillEnter(): void {
     this.view.file.retry();
-    this.sortOnReturn();
+  }
+
+  ionViewDidEnter(): void {
+    this.away = false;
+  }
+
+  ionViewWillLeave(): void {
+    this.away = true;
+  }
+
+  /**
+   * The cards slide to their new places (B7.4). An effect of the page runs after what it reads has changed and before the
+   * page is drawn again, so the old places are still there to read.
+   */
+  private moveCards(): void {
+    let before = '';
+    effect(() => {
+      // Without a list nothing here may be read: the open card and the tab are worked out only when they are read, and the
+      // next list would find them forgotten.
+      if (!this.list.entries()) return;
+      const view = this.shownView();
+      this.selectedId();
+      this.groups();
+      this.results();
+      // A note on a card ("Saving…") moves the cards under it.
+      this.list.progressEdits();
+      this.list.statusEdits();
+      this.list.scoreEdits();
+      const sameView = view === before;
+      before = view;
+      if (this.away) return;
+      const play = this.motion.start();
+      afterNextRender(() => play(sameView, (anime) => this.whyGone(anime)), { injector: this.injector });
+    });
+  }
+
+  private whyGone(anime: number): Gone {
+    const status = this.list.entries()?.find(({ media }) => media.id === anime)?.status;
+    if (status === this.tab()) return 'hidden';
+    return status === 'COMPLETED' ? 'completed' : 'moved';
   }
 
   /**

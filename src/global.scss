@@ -48,6 +48,51 @@
   }
 }
 
+/* Something new on the page comes in with this class, through `animate.enter`. Not with a style of its own: Ionic hides a page
+   that is left, and such a style plays again on everything when the page comes back (B7.4). */
+.app-enter {
+  animation: app-fade-up var(--app-motion-medium) var(--app-ease) both;
+}
+
+/* A ✓ on a cover for a moment, when AniList has saved "Completed" (B7.4). A screen reader hears the status instead. */
+.app-check {
+  position: relative;
+
+  &::after {
+    position: absolute;
+    inset: 0;
+    width: var(--app-check-size, 32px);
+    height: var(--app-check-size, 32px);
+    margin: auto;
+    border-radius: 50%;
+    background: var(--ion-color-primary);
+    color: var(--ion-color-primary-contrast);
+    font-size: calc(var(--app-check-size, 32px) * 0.6);
+    font-weight: 700;
+    line-height: var(--app-check-size, 32px);
+    text-align: center;
+    content: '✓';
+    content: '✓' / '';
+    animation: app-check 800ms var(--app-ease) both;
+  }
+}
+
+@keyframes app-check {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  25%,
+  75% {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: none;
+  }
+}
+
 /* Honour the system "reduce motion" setting */
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -1,7 +1,15 @@
 @if (!onPage()) {
   <app-swipe-row [canRight]="canPlus()" (right)="plusOne()" (left)="openStatuses()">
     <div class="card-row">
-      <button type="button" class="to-page" role="link" [attr.aria-label]="'About ' + title()" (click)="openPage()">
+      <button
+        type="button"
+        class="to-page"
+        role="link"
+        [class.app-check]="check()"
+        [attr.aria-label]="'About ' + title()"
+        (click)="openPage()"
+        (animationend)="check.set(false)"
+      >
         @if (entry().media.cover) {
           <img
             class="cover"
@@ -20,9 +28,9 @@
         <span class="card-text">
           <span class="title">{{ title() }}</span>
           <span class="progress">
-            {{ progressLabel() }}
+            <span [appCountMotion]="progress()">{{ progressLabel() }}</span>&ngsp;
             @if (nextEpisode()?.isNew) {
-              <span class="new">New</span>
+              <span class="new" animate.enter="app-enter">New</span>
             }
           </span>
           @if (nextEpisodeLabel(); as airing) {
@@ -84,9 +92,10 @@
       @if (onPage()) {
         <span class="card-text count">
           <span>
-            {{ progressLabel() }} {{ entry().media.episodes === 1 ? 'episode' : 'episodes' }}
+            <span [appCountMotion]="progress()">{{ progressLabel() }}</span>
+            {{ entry().media.episodes === 1 ? 'episode' : 'episodes' }}
             @if (nextEpisode()?.isNew) {
-              <span class="new">New</span>
+              <span class="new" animate.enter="app-enter">New</span>
             }
           </span>
           @if (nextEpisodeLabel(); as airing) {

@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { ModalController } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth/auth.service';
@@ -87,7 +87,8 @@ async function setUp(order?: SortOrder, entries = planned()) {
     onSearch(value: string): void;
     refresh(event: object): Promise<void>;
     openSort(): Promise<void>;
-    ionViewWillEnter(): void;
+    ionViewWillLeave(): void;
+    ionViewDidEnter(): void;
   };
   const element = fixture.nativeElement as HTMLElement;
   const texts = (selector: string) =>
@@ -96,10 +97,18 @@ async function setUp(order?: SortOrder, entries = planned()) {
     action();
     fixture.detectChanges();
   };
+  /** To another page and back, as Ionic and the router tell it. */
+  const leaveAndComeBack = async () => {
+    page.ionViewWillLeave();
+    await TestBed.inject(Router).navigateByUrl('/');
+    show();
+    page.ionViewDidEnter();
+  };
   show(() => page.chooseTab('PLANNING'));
   await settle();
   show();
   return {
+    leaveAndComeBack,
     page,
     view,
     list,
@@ -185,14 +194,14 @@ describe('HomePage orders (B1.3)', () => {
   });
 
   it('sorts again when the user changes tab, comes back to the page or the app, or clears the search', async () => {
-    const { page, view, show, titles, answer } = await setUp('changed');
+    const { page, view, show, titles, answer, leaveAndComeBack } = await setUp('changed');
     const first = () => titles()[0];
     answer(1, { updatedAt: 101 });
     show(() => page.chooseTab('CURRENT'));
     show(() => page.chooseTab('PLANNING'));
     expect(first()).toBe('Anime 1');
     answer(4, { updatedAt: 102 });
-    show(() => page.ionViewWillEnter());
+    await leaveAndComeBack();
     expect(first()).toBe('Anime 4');
     answer(3, { updatedAt: 103 });
     show(() => view.comeBack());
@@ -212,11 +221,11 @@ describe('HomePage orders (B1.3)', () => {
   });
 
   it('moves nothing on the return while a card is open, and offers the sort', async () => {
-    const { page, view, show, titles, answer, offers } = await setUp('changed');
+    const { page, view, show, titles, answer, offers, leaveAndComeBack } = await setUp('changed');
     show(() => page.toggle(100));
     answer(1, { progress: 1, updatedAt: 99 });
     show(() => view.comeBack());
-    show(() => page.ionViewWillEnter());
+    await leaveAndComeBack();
     expect(titles()[0]).toBe('Anime 2');
     expect(offers()).toBe(true);
   });
