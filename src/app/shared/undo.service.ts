@@ -137,10 +137,13 @@ function comeIn(toast: HTMLElement, bottom: string, card?: HTMLElement): Animati
   const move = (to: string) => (wrapper.style.transform = `translateY(${to})`);
   move(bottom);
   const { top, height } = wrapper.getBoundingClientRect();
-  const steps = [...(card?.querySelectorAll('.step') ?? [])];
+  // An open card goes along to its new tab, where it can stand far below the screen: then it covers nothing.
+  const covers = [...(card?.querySelectorAll('.step') ?? [])]
+    .map((step) => step.getBoundingClientRect())
+    .some((step) => step.bottom > top && step.top < window.innerHeight);
   const cardTop = card?.getBoundingClientRect().top ?? 0;
   let place = bottom;
-  if (steps.some((step) => step.getBoundingClientRect().bottom > top) && cardTop > 2 * height) {
+  if (covers && cardTop > 2 * height) {
     place = `${cardTop - GAP - window.innerHeight}px`;
     move(place);
   }

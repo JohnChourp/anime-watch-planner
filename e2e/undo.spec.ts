@@ -191,6 +191,19 @@ test('stands above a card tapped at the bottom of the screen, so the next quick 
   expect(below.y + below.height).toBeGreaterThan(screen - 20);
 });
 
+test('stays on the screen when the open card moves far down a long tab', async ({ page }) => {
+  const done = Array.from({ length: 30 }, (_, i) =>
+    entry(i + 2, `Done ${String(i + 1).padStart(2, '0')}`, { status: 'COMPLETED', progress: 12 }),
+  );
+  await open(page, [entry(1, 'Zulu'), ...done]);
+  await page.getByRole('button', { name: /^Zulu/ }).click();
+  await page.getByRole('button', { name: 'Completed', exact: true }).click();
+  await expect(page.locator('ion-segment-button').filter({ hasText: 'Completed' })).toHaveClass(/checked/);
+  await expect(undo(page)).toBeInViewport({ ratio: 1 });
+  await undo(page).click();
+  await expect(page.getByRole('list', { name: 'Watching' }).locator('.title')).toHaveText('Zulu');
+});
+
 test('Back still closes a window that was opened before the message came', async ({ page }) => {
   await open(page, [entry(1, 'Alpha')]);
   await page.unroute('https://graphql.anilist.co/**');
