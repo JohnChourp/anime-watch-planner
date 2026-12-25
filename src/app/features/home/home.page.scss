@@ -84,6 +84,13 @@
     list-style: none;
   }
 
+  // Ionic hides this page while another one is open, and on the way back a tab of 315 cards was laid out whole: the phone
+  // stood still for 0.13 s (B7.4). Now a card off the screen only keeps its place, with the height it had: `card-motion.ts`
+  // writes it on the card. With a guess the list would jump as it is scrolled up on iOS.
+  .cards app-anime-card.known {
+    content-visibility: auto;
+  }
+
   .empty {
     padding: var(--app-space-5) 0;
     text-align: center;

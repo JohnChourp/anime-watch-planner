@@ -22,8 +22,14 @@ export class CardMotion {
   private leaving: Animation[] = [];
   /** Where all of it stands on the page when nothing moves. */
   private layout = '';
+  /** The text each card had when its height was measured. */
+  private readonly measured = new WeakMap<HTMLElement, string | null>();
 
-  constructor(private readonly page: HTMLElement) {}
+  constructor(private readonly page: HTMLElement) {
+    // Whatever changes a card, also off the screen or while another page is open, and before it is drawn. It ends with the page.
+    const changes = new MutationObserver(() => this.knowHeights());
+    changes.observe(page, { subtree: true, childList: true, characterData: true });
+  }
 
   /** Reads the places before the page changes. What it gives back plays the change, once the page has changed. */
   start(): (sameView: boolean, gone: (anime: number) => Gone) => void {
@@ -54,6 +60,34 @@ export class CardMotion {
         }
       }
     };
+  }
+
+  /**
+   * Once a card has been laid out its height is known, and off the screen it needs no more than that (`home.page.scss`).
+   * A card with another text, as one that was closed, is laid out and measured again.
+   */
+  knowHeights(): void {
+    const cards = [...this.page.querySelectorAll<HTMLElement>('.cards app-anime-card')]
+      .map((card) => ({ card, text: card.textContent }))
+      .filter(({ card, text }) => !card.classList.contains('known') || this.measured.get(card) !== text);
+    for (const { card } of cards) card.classList.remove('known');
+    // Without the border, which the browser adds to it.
+    const heights = cards.map(
+      ({ card }) => card.getBoundingClientRect().height - (card.offsetHeight - card.clientHeight),
+    );
+    cards.forEach(({ card, text }, i) => {
+      if (heights[i] <= 0) return; // The page is not on the screen.
+      // Without `auto`: the browser would keep the height it remembers, also after the card was closed.
+      card.style.setProperty('contain-intrinsic-height', `${heights[i]}px`);
+      card.classList.add('known');
+      this.measured.set(card, text);
+    });
+  }
+
+  /** The phone was turned, so the cards have other heights: all are laid out once more. */
+  forgetHeights(): void {
+    this.page.querySelectorAll('.known').forEach((card) => card.classList.remove('known'));
+    requestAnimationFrame(() => this.knowHeights());
   }
 
   private moving(): HTMLElement[] {

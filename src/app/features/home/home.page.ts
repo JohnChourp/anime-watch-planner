@@ -33,6 +33,7 @@ import {
   ModalController,
   type RefresherCustomEvent,
 } from '@ionic/angular';
+import { fromEvent } from 'rxjs';
 
 import { AuthService } from '../../core/auth/auth.service';
 import { AppDataService } from '../../core/data/app-data.service';
@@ -392,6 +393,14 @@ export class HomePage {
         elsewhere = !here;
       });
     this.moveCards();
+    let width = window.innerWidth;
+    fromEvent(window, 'resize')
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        if (width === window.innerWidth) return; // Only the keyboard.
+        width = window.innerWidth;
+        this.motion.forgetHeights();
+      });
   }
 
   ionViewWillEnter(): void {
@@ -400,6 +409,7 @@ export class HomePage {
 
   ionViewDidEnter(): void {
     this.away = false;
+    this.motion.knowHeights(); // What changed while the page was hidden had no height.
   }
 
   ionViewWillLeave(): void {
@@ -428,7 +438,11 @@ export class HomePage {
       before = view;
       if (this.away) return;
       const play = this.motion.start();
-      afterNextRender(() => play(sameView, (anime) => this.whyGone(anime)), { injector: this.injector });
+      const drawn = () => {
+        this.motion.knowHeights(); // First, so the cards slide to where they really stand.
+        play(sameView, (anime) => this.whyGone(anime));
+      };
+      afterNextRender(drawn, { injector: this.injector });
     });
   }
 
