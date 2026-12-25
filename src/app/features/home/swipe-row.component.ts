@@ -59,8 +59,6 @@ export class SwipeRowComponent {
         gestureName: 'card-swipe',
         gesturePriority: 100,
         threshold: SLOP,
-        // As a tap on a button does: the search field would get the focus, and the keyboard, back after the sheet.
-        blurOnStart: true,
         canStart: (detail) => this.canStart(detail),
         onStart: () => this.start(),
         onMove: (detail) => this.move(detail),
@@ -110,8 +108,12 @@ export class SwipeRowComponent {
     const side = this.counts() && alone && type !== 'touchcancel' ? this.side() : null;
     this.endedAt = performance.now();
     this.release();
+    if (!side) return;
+    // As a tap on a button does: the search field would get the focus, and the keyboard, back after the sheet. Not while
+    // the finger moves: the page changes its height when the keyboard closes.
+    (document.activeElement as HTMLElement | null)?.blur?.();
     if (side === 'right') this.right.emit();
-    if (side === 'left') this.left.emit();
+    else this.left.emit();
   }
 
   /** The row goes back to its place. */

@@ -372,6 +372,7 @@ test('an open card and the results of the search swipe too', async ({ page }) =>
   // The field does not get the focus back after the sheet: the phone would open its keyboard again.
   const field = page.getByRole('searchbox', { name: 'Search your list' });
   await field.tap();
+  await swipe(page, main(page, 'Bravo'), -40, 230); // Too short, so nothing changes.
   await expect(field).toBeFocused();
   await swipe(page, main(page, 'Bravo'), -enough, 230);
   await sheet(page).getByRole('button', { name: 'Cancel' }).click();
