@@ -40,7 +40,7 @@ async function open(page: Page, entries: ReturnType<typeof entry>[]) {
       'capacitor-storage_anilist.token',
       JSON.stringify({ accessToken: 'local-test-session', expiresAt: Date.now() + 24 * 3600_000 }),
     );
-    // What the hand would feel: 20 ms is the small one, three numbers are the stronger one.
+    // What the hand would feel: 20 ms is the small one, twice 61 the stronger one.
     const felt: unknown[] = [];
     Object.assign(window, { felt });
     navigator.vibrate = (pattern) => felt.push(pattern) > 0;
@@ -251,7 +251,7 @@ test('on the last episode the swipe asks as the button does, and Completed is fe
   await question.getByRole('button', { name: 'Completed' }).click();
   await expect(message(page).getByRole('status')).toHaveText('AlphaMoved to Completed');
   expect(anilist.writes).toEqual([{ id: 100, progress: 12, status: 'COMPLETED' }]);
-  expect(await felt(page)).toEqual([[20], [35, 65, 21]]);
+  expect(await felt(page)).toEqual([[20], [61], [61]]);
 
   // All its episodes are watched: +1 is off, and so is the swipe.
   await page.locator('ion-segment-button', { hasText: 'Completed' }).click();
@@ -262,7 +262,7 @@ test('on the last episode the swipe asks as the button does, and Completed is fe
   await touch.up();
   await quiet(page);
   expect(anilist.writes).toHaveLength(1);
-  expect(await felt(page)).toHaveLength(2);
+  expect(await felt(page)).toHaveLength(3);
 });
 
 test('a swipe to the left opens the statuses, and only a new one is written', async ({ page }) => {
