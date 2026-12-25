@@ -29,6 +29,8 @@ export class AnimeCardComponent {
   readonly title = input.required<string>();
   /** "#2 of 7 · Recap": its place in the franchise watch order (task 4.3). Empty for a franchise of one. */
   readonly order = input('');
+  /** "Air date: 29 Sep 2023": the value the tab is sorted by (B1.3). Empty in title order and in the search. */
+  readonly sortedBy = input('');
   readonly open = input(false);
   /** Device time for "Ep 8 in 2d 4h" (B2.1): the list screen moves it on each minute. */
   readonly now = input(Date.now());

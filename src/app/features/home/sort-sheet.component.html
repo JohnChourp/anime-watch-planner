@@ -1,0 +1,47 @@
+<div class="sheet ion-content-scroll-host">
+  <h2 appScreenTitle>Sort & filter</h2>
+  <p class="tab">{{ tabLabel() }}</p>
+  <fieldset>
+    <legend>Sort by</legend>
+    <div class="sorts">
+      @for (choice of sorts; track choice.value) {
+        <button type="button" [attr.aria-pressed]="order() === choice.value" (click)="sort(choice.value)">
+          {{ choice.label }}
+        </button>
+      }
+    </div>
+    @if (problem()) {
+      <p class="problem" role="alert">Could not save the order on this device. Try again.</p>
+    }
+  </fieldset>
+  @if (choices(); as choices) {
+    <fieldset>
+      <legend>Show only</legend>
+      <div class="chips">
+        @for (format of choices.formats; track format) {
+          <button type="button" [attr.aria-pressed]="filter().formats.includes(format)" (click)="toggleFormat(format)">
+            {{ formatLabel(format) }}
+          </button>
+        }
+        @if (choices.airing) {
+          <button type="button" [attr.aria-pressed]="filter().airing" (click)="toggleAiring()">Airing now</button>
+        }
+      </div>
+      @if (choices.genres.length) {
+        <label>
+          <span>Genre</span>
+          <select #genre (change)="chooseGenre(genre.value)">
+            <option value="" [selected]="filter().genre === null">Any</option>
+            @for (name of choices.genres; track name) {
+              <option [value]="name" [selected]="filter().genre === name">{{ name }}</option>
+            }
+          </select>
+        </label>
+      }
+    </fieldset>
+  }
+  <div class="actions">
+    <button type="button" class="plain" [disabled]="!filtering()" (click)="clear()">Clear filters</button>
+    <button type="button" class="done" (click)="done()">{{ doneLabel() }}</button>
+  </div>
+</div>

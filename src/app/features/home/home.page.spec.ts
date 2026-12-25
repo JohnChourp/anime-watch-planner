@@ -24,6 +24,7 @@ describe('HomePage', () => {
   let fixture: ComponentFixture<HomePage>;
 
   beforeEach(async () => {
+    TestBed.configureTestingModule({ providers: [{ provide: ModalController, useValue: {} }] });
     TestBed.overrideProvider(ContentMarksService, { useValue: { marks } });
     fixture = TestBed.createComponent(HomePage);
     component = fixture.componentInstance;
@@ -42,6 +43,7 @@ describe('HomePage list summary', () => {
       entries: signal([1, 2, 3].map((id) => ({ id, media: { id, title: { english: null, romaji: 'Test' } } }))),
       fetchedAt: signal(noon - 10 * 86_400_000),
       checkedAt: signal(noon - 60_000),
+      userId: signal(null),
       refreshing: signal(false),
       statusEdits: signal(new Map()),
       progressEdits: signal(new Map()),
@@ -53,7 +55,7 @@ describe('HomePage list summary', () => {
       refresh: async () => undefined,
     };
     const auth = { status: signal('signedIn'), viewer: signal({ id: 7, name: 'me' }), message: signal(null) };
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: ModalController, useValue: {} }] });
     TestBed.overrideProvider(ListService, { useValue: list });
     TestBed.overrideProvider(AuthService, { useValue: auth });
     TestBed.overrideProvider(ContentMarksService, { useValue: { marks } });
@@ -76,7 +78,7 @@ describe('HomePage privacy policy (6.1) and AniList credit (6.3)', () => {
         accessToken: () => null,
         loadViewer: async () => undefined,
       };
-      TestBed.configureTestingModule({ providers: [provideRouter([])] });
+      TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: ModalController, useValue: {} }] });
       TestBed.overrideProvider(AuthService, { useValue: auth });
       TestBed.overrideProvider(ContentMarksService, { useValue: { marks } });
       const fixture = TestBed.createComponent(HomePage);
@@ -107,7 +109,7 @@ describe('HomePage sign out (G4)', () => {
     };
     const alert = { present: vi.fn(async () => undefined), onDidDismiss: vi.fn(async () => ({ role })) };
     const alerts = { create: vi.fn(async () => alert) };
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: ModalController, useValue: {} }] });
     TestBed.overrideProvider(AuthService, { useValue: auth });
     TestBed.overrideProvider(ContentMarksService, { useValue: { marks } });
     TestBed.overrideProvider(AlertController, { useValue: alerts });
@@ -155,6 +157,7 @@ describe('HomePage names (G4)', () => {
       entries: signal(entries),
       fetchedAt: signal(1),
       checkedAt: signal(1),
+      userId: signal(null),
       refreshing: signal(false),
       statusEdits: signal(new Map()),
       progressEdits: signal(new Map()),
@@ -168,7 +171,7 @@ describe('HomePage names (G4)', () => {
     };
     const auth = { status: signal('signedIn'), viewer: signal(viewer), message: signal(null) };
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: ModalController, useValue: {} }] });
     TestBed.overrideProvider(ListService, { useValue: list });
     TestBed.overrideProvider(AuthService, { useValue: auth });
     TestBed.overrideProvider(ContentMarksService, { useValue: { marks } });
@@ -268,6 +271,7 @@ describe('HomePage search in my list (B1.4)', () => {
       ]),
       fetchedAt: signal(1),
       checkedAt: signal(1),
+      userId: signal(null),
       refreshing: signal(false),
       statusEdits: signal(new Map()),
       progressEdits: signal(new Map()),
@@ -397,6 +401,7 @@ describe('HomePage time left (B4.2)', () => {
       ]),
       fetchedAt: signal(now),
       checkedAt: signal(now),
+      userId: signal(null),
       refreshing: signal(false),
       statusEdits: signal(new Map()),
       progressEdits: signal(new Map()),

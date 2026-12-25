@@ -80,14 +80,29 @@
         </ion-segment-button>
         }
       </ion-segment>
-      @if (tabBacklog(); as left) {
+      @if (counts().get(tab())) {
+      <div class="arrange">
+        <div #arranged class="arranged" role="status" tabindex="-1">
+          <span [class.away]="outOfOrder()">{{ orderLabel() }}</span>
+          <button type="button" [class.away]="!outOfOrder()" (click)="sortAgain(); arranged.focus()">
+            List updated · <b>Sort again</b>
+          </button>
+        </div>
+        <ion-button fill="outline" size="small" (click)="openSort()">Sort & filter</ion-button>
+      </div>
+      @if (filteredLabel(); as label) {
+      <div class="filtered">
+        <p role="status">{{ label }}</p>
+        <button type="button" aria-label="Clear filters" (click)="clearFilter(); arranged.focus()">Clear</button>
+      </div>
+      } } @if (tabBacklog(); as left) {
       <div class="backlog">
         <p>{{ left.label }}</p>
         @if (left.pace) {
         <p class="pace">{{ left.pace }}</p>
         }
       </div>
-      }
+      } @if (order()) {
       <ul class="cards" [attr.aria-label]="tabLabel()">
         @for (group of groups(); track group.key) {
         <li [class.franchise]="group.many">
@@ -103,6 +118,7 @@
                 [entry]="card.entry"
                 [title]="card.title"
                 [order]="card.order"
+                [sortedBy]="card.sortedBy"
                 [open]="card.entry.id === selectedId()"
                 [now]="now()"
                 (toggled)="toggle(card.entry.id)"
@@ -115,10 +131,13 @@
           }
         </li>
         } @empty {
-        <li class="empty">No anime in {{ tabLabel() }}.</li>
+        <li class="empty">
+          {{ counts().get(tab()) ? 'Nothing in ' + tabLabel() + ' matches these filters.' : 'No anime in ' + tabLabel()
+          + '.' }}
+        </li>
         }
       </ul>
-      }
+      } }
     </div>
     } @else {
     <p>Your AniList anime list is empty.</p>
