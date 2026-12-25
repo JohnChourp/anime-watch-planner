@@ -103,12 +103,12 @@ export class AnimeCardComponent {
 
   protected async chooseStatus(status: ListStatus): Promise<void> {
     const change = (onSaved: OnSaved) => this.list.changeStatus(this.entry().id, status, onSaved);
-    await this.undo.track(this.title(), change, { card: this.card });
+    await this.undo.track(this.title(), change);
   }
 
   protected async chooseScore(score: number): Promise<void> {
     const change = (onSaved: OnSaved) => this.list.changeScore(this.entry().id, score, onSaved);
-    await this.undo.track(this.title(), change, { card: this.card });
+    await this.undo.track(this.title(), change);
   }
 
   private async askLastEpisode(entry: ListEntry, progress: number, onSaved: OnSaved): Promise<void> {

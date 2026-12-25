@@ -145,21 +145,40 @@ test('goes away by itself after about five seconds, and the change stays', async
 test('stands above a card tapped at the bottom of the screen, so the next quick tap still counts', async ({ page }) => {
   const many = Array.from({ length: 14 }, (_, i) => entry(i + 1, `Title ${String(i + 1).padStart(2, '0')}`));
   const anilist = await open(page, many);
-  // The last card whose +1 is on the screen.
-  const last = await page.evaluate(() => {
-    const cards = [...document.querySelectorAll('app-anime-card')];
-    const seen = cards.filter((card) => card.querySelector('.step')!.getBoundingClientRect().bottom <= innerHeight);
-    return seen.at(-1)!.querySelector('.title')!.textContent!.trim();
-  });
-  const at = (await plusOne(page, last).boundingBox())!;
-  const tap = () => page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
-  expect(at.y + at.height).toBeGreaterThan(page.viewportSize()!.height - 160);
-  await tap();
-  await expect(undo(page)).toBeVisible();
-  await page.waitForTimeout(300); // It has come in.
-  await tap();
-  await expect(message(page).getByRole('status')).toHaveText(`${last}Episode 6 → 7`);
+  const button = plusOne(page, 'Title 07');
+  /** Scrolls until the +1 ends this far from the bottom of the screen. */
+  const place = async (fromBottom: number) => {
+    await button.evaluate(async (element, room) => {
+      const scroller = await element.closest<HTMLIonContentElement>('ion-content')!.getScrollElement();
+      scroller.scrollTop += element.getBoundingClientRect().bottom - (innerHeight - room);
+    }, fromBottom);
+    return (await button.boundingBox())!;
+  };
+  const tap = (at: { x: number; y: number; width: number; height: number }) =>
+    page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  const screen = page.viewportSize()!.height;
+  const box = async () => {
+    await expect(undo(page)).toBeVisible();
+    await page.waitForTimeout(300); // It has come in.
+    return (await message(page).locator('.toast-wrapper').boundingBox())!;
+  };
+
+  const at = await place(20);
+  await tap(at);
+  const above = await box();
+  expect(above.y + above.height).toBeLessThan(at.y);
+  await tap(at);
+  await expect(message(page).getByRole('status')).toHaveText('Title 07Episode 6 → 7');
   expect(anilist.writes.map((write) => (write as { progress: number }).progress)).toEqual([6, 7]);
+
+  // A little higher the button is free, so the message is at the bottom as always.
+  await expect(message(page)).toHaveCount(0, { timeout: 7000 });
+  const higher = await place(90);
+  await tap(higher);
+  await expect(message(page).getByRole('status')).toHaveText('Title 07Episode 7 → 8');
+  const below = await box();
+  expect(below.y).toBeGreaterThan(higher.y + higher.height);
+  expect(below.y + below.height).toBeGreaterThan(screen - 20);
 });
 
 test('an Undo that fails says so on the card, and for a status in a window too', async ({ page }) => {

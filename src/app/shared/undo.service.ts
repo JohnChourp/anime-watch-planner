@@ -7,13 +7,13 @@ import { changeLabel, sameValues, valuesBefore, type SavedWrite } from '../core/
 
 /** How long the message stays (B1.6). */
 export const UNDO_MS = 5000;
-/** Room for the message with large text, above the phone's bottom buttons. */
-const MESSAGE_ROOM = 160;
+/** Between the message and the card it stands above, in px. */
+const GAP = 8;
 
 interface TrackOptions {
   /** The episode count the card showed before a tap on +1 or −1. */
   from?: number;
-  /** The card that was tapped, when it stays on the screen. */
+  /** The card whose +1 or −1 was tapped. */
   card?: HTMLElement;
   /** Runs once the change is taken back. */
   undone?: () => Promise<unknown>;
@@ -80,11 +80,11 @@ export class UndoService {
       message: changeLabel(last, old),
       duration: UNDO_MS,
       position: 'bottom',
-      positionAnchor: card && wouldCover(card) ? card : undefined,
       color: 'dark',
       cssClass: 'undo',
       animated: !matchMedia('(prefers-reduced-motion: reduce)').matches,
-      enterAnimation: slideIn,
+      enterAnimation: (element: HTMLElement, { bottom }: { bottom: string }) => comeIn(element, bottom, card),
+      leaveAnimation: goAway,
       buttons: [{ text: 'Undo', handler: () => this.takeBack(offer, title, undone) }],
     });
     const offer: Offer = { after: last.after, old, toast, pressed };
@@ -119,22 +119,35 @@ export class UndoService {
 }
 
 /**
- * A card near the bottom of the screen: over it, the message would catch the next quick +1, on "Undo" even. It then
- * stands above the card, if there is room.
+ * Up into its place in 250 ms, as the app's other parts come in; Ionic's own takes 400, over the app's 150 to 300. Its
+ * place is the bottom of the screen. Where it would cover the +1 or −1 of the card that was tapped, it stands above that
+ * card: the next quick tap would land on it, on "Undo" even.
  */
-function wouldCover(card: HTMLElement): boolean {
-  const { top, bottom } = card.getBoundingClientRect();
-  return bottom > window.innerHeight - MESSAGE_ROOM && top > 2 * MESSAGE_ROOM;
+function comeIn(toast: HTMLElement, bottom: string, card?: HTMLElement): Animation {
+  const wrapper = wrapperOf(toast);
+  const move = (to: string) => (wrapper.style.transform = `translateY(${to})`);
+  move(bottom);
+  const { top, height } = wrapper.getBoundingClientRect();
+  const steps = [...(card?.querySelectorAll('.step') ?? [])];
+  const cardTop = card?.getBoundingClientRect().top ?? 0;
+  let place = bottom;
+  if (steps.some((step) => step.getBoundingClientRect().bottom > top) && cardTop > 3 * height) {
+    place = `${cardTop - GAP - window.innerHeight}px`;
+    move(place);
+  }
+  return createAnimation()
+    .addElement(wrapper)
+    .duration(250)
+    .easing('cubic-bezier(0.2, 0.8, 0.2, 1)')
+    .fromTo('transform', `translateY(calc(${place} + 8px))`, `translateY(${place})`)
+    .fromTo('opacity', '0.01', '1');
 }
 
-/** Up into its place in 250 ms, as the app's other parts come in. Ionic's own takes 400, over the app's 150 to 300. */
-function slideIn(toast: HTMLElement, { bottom }: { bottom: string }): Animation {
-  const wrapper = toast.shadowRoot?.querySelector<HTMLElement>('.toast-wrapper');
-  const animation = createAnimation().duration(250).easing('cubic-bezier(0.2, 0.8, 0.2, 1)');
-  if (!wrapper) return animation;
-  wrapper.style.transform = `translateY(${bottom})`;
-  return animation
-    .addElement(wrapper)
-    .fromTo('transform', `translateY(calc(${bottom} + 8px))`, `translateY(${bottom})`)
-    .fromTo('opacity', '0.01', '1');
+/** Away where it stands. Ionic's own on iOS starts from the bottom of the screen. */
+function goAway(toast: HTMLElement): Animation {
+  return createAnimation().addElement(wrapperOf(toast)).duration(150).fromTo('opacity', '1', '0');
+}
+
+function wrapperOf(toast: HTMLElement): HTMLElement {
+  return toast.shadowRoot!.querySelector<HTMLElement>('.toast-wrapper')!;
 }
