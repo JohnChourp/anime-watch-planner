@@ -294,7 +294,7 @@
     </details>
     }
     <p class="credit">
-      Rules version {{ view.rulesetVersion }}{{ rules.custom() ? ' · your settings' : '' }} · data from AniList
+      Rules version {{ view.rulesetVersion }}{{ rules.custom() ? ' · your settings' : '' }} · {{ dataFrom() }}
     </p>
     } @else if (!list.entries()) {
     <p class="hint">Load your list on the List page first.</p>

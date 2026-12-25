@@ -131,7 +131,9 @@ function render(entries: ListEntry[] | null, saved: Deferral[] | null = []): HTM
     listEntries.update((all) => (all ?? []).map((e) => (e.id === id ? { ...e, progress, status } : e)) as ListEntry[]);
     return true;
   });
-  TestBed.overrideProvider(ListService, { useValue: { entries: listEntries, changeStatus, changeProgress } });
+  TestBed.overrideProvider(ListService, {
+    useValue: { entries: listEntries, userId: signal(5), changeStatus, changeProgress },
+  });
   TestBed.overrideProvider(FeedbackService, { useValue: feedback });
   TestBed.overrideProvider(ActionSheetController, {
     useValue: {

@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 
+import { anilistFetch } from '../anilist/anilist-fetch';
 import { UnauthorizedError } from '../auth/anilist-viewer';
 import { AuthService } from '../auth/auth.service';
 import { RateLimitedError, searchAnime, type Media } from '../list/anilist-list';
@@ -25,9 +26,11 @@ export type SearchState = 'idle' | 'loading' | 'done' | 'error';
 @Injectable({ providedIn: 'root' })
 export class SearchService {
   private readonly auth = inject(AuthService);
-  private fetchFn: typeof fetch = (...args) => fetch(...args);
+  private fetchFn: typeof fetch = anilistFetch;
   private readonly answers = new Map<string, Media[]>();
   private latest = '';
+  /** The sign-in the answers belong to: another one, or the demo (6.4 Β), starts with none. */
+  private askedWith: string | null = null;
 
   readonly state = signal<SearchState>('idle');
   readonly results = signal<readonly Media[]>([]);
@@ -40,7 +43,14 @@ export class SearchService {
 
   async search(text: string): Promise<void> {
     const words = text.trim().replace(/\s+/g, ' ');
+    const token = this.auth.accessToken();
+    if (token !== this.askedWith) {
+      this.askedWith = token;
+      this.answers.clear();
+      this.results.set([]);
+    }
     const key = words.toLowerCase();
+    const current = () => this.latest === key && this.askedWith === token;
     this.latest = key;
     this.message.set(null);
     if (!searchable(words)) {
@@ -54,7 +64,6 @@ export class SearchService {
       this.state.set('done');
       return;
     }
-    const token = this.auth.accessToken();
     if (!token) {
       this.results.set([]);
       this.state.set('idle');
@@ -63,20 +72,20 @@ export class SearchService {
     this.state.set('loading');
     // While the shared gate waits, newer text makes this search pointless: it is dropped before it is sent.
     const send: typeof fetch = (url, init) =>
-      this.latest === key ? this.fetchFn(url, init) : Promise.reject(new Error('Search replaced.'));
+      current() ? this.fetchFn(url, init) : Promise.reject(new Error('Search replaced.'));
     try {
       const found = await searchAnime(token, words, send, {
         onWait: (seconds) => {
-          if (this.latest === key) this.message.set(`AniList is busy. Waiting ${seconds} s…`);
+          if (current()) this.message.set(`AniList is busy. Waiting ${seconds} s…`);
         },
       });
-      this.answers.set(key, found);
-      if (this.latest !== key) return;
+      if (this.askedWith === token) this.answers.set(key, found);
+      if (!current()) return;
       this.message.set(null);
       this.results.set(found);
       this.state.set('done');
     } catch (error) {
-      if (this.latest !== key) return;
+      if (!current()) return;
       this.results.set([]);
       this.state.set('error');
       if (error instanceof UnauthorizedError) {

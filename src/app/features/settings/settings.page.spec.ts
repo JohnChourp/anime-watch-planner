@@ -39,7 +39,7 @@ function render(entries: unknown[] | null = []) {
     reset: vi.fn(async () => settings.set(DEFAULT_RULE_SETTINGS)),
   };
   TestBed.configureTestingModule({ providers: [provideRouter([])] });
-  TestBed.overrideProvider(ListService, { useValue: { entries: signal(entries) } });
+  TestBed.overrideProvider(ListService, { useValue: { entries: signal(entries), userId: signal(5) } });
   TestBed.overrideProvider(RuleSettingsService, { useValue: rules });
   const data = {
     retry: vi.fn(),

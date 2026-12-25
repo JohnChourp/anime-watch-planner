@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
+import { DEMO_TOKEN, DEMO_VIEWER } from '../demo/demo-session';
+
 import { AuthPlatform } from './auth-platform';
 import type { PendingSignIn, StoredToken } from './auth-redirect';
 import { AuthService, OFFLINE_MESSAGE, SIGN_OUT_FAILED_MESSAGE, SIGN_OUT_RETRY_MESSAGE } from './auth.service';
@@ -85,6 +87,26 @@ describe('AuthService', () => {
     await auth.start(now);
     expect(auth.status()).toBe('signedOut');
     expect(auth.message()).toBeNull();
+  });
+
+  it('opens the demo with no account, and leaving it touches no saved sign-in (6.4 Β)', async () => {
+    // A sign-out that could not delete its token left this marker: the demo must not write its own over it.
+    platform.saved = { accessToken: 'left-over', expiresAt: now + 1000, sessionId: 's' };
+    platform.markedSession = 's';
+    platform.failDelete = true;
+    await auth.start(now);
+    platform.pending = { state: 'half-way', startedAt: now };
+    auth.startDemo();
+    expect(platform.pending).toBeNull(); // A sign-in left half way cannot land in the demo.
+    expect(auth.status()).toBe('signedIn');
+    expect(auth.viewer()).toEqual(DEMO_VIEWER);
+    expect(auth.accessToken()).toBe(DEMO_TOKEN);
+    await auth.signOut();
+    expect(auth.status()).toBe('signedOut');
+    expect(auth.viewer()).toBeNull();
+    expect(auth.message()).toBeNull();
+    expect(platform.saved?.accessToken).toBe('left-over');
+    expect(platform.markedSession).toBe('s');
   });
 
   it('restores a saved, valid token and loads the viewer', async () => {
