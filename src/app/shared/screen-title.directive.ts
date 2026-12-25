@@ -20,11 +20,15 @@ export const windowRole = (platform = Capacitor.getPlatform()): 'group' | 'dialo
 export class ScreenTitleDirective {
   constructor() {
     const title = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-    const focus = () => title.focus({ preventScroll: true });
     afterNextRender(() => {
       const modal = title.closest('ion-modal');
+      const screen = modal ?? title.closest('.ion-page');
+      // A field of this page or window that is already in use keeps the focus: taking it would lose what is being typed.
+      const focus = () => {
+        if (!screen?.contains(document.activeElement)) title.focus({ preventScroll: true });
+      };
       if (!modal) {
-        title.closest('.ion-page')?.addEventListener('ionViewWillEnter', focus);
+        screen?.addEventListener('ionViewWillEnter', focus);
         return;
       }
       // Ionic hides the page behind a window as soon as the window starts to open. Here it stays until the title is reached.

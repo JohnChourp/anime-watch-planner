@@ -173,6 +173,15 @@ test('a page and a window that open put a screen reader on their title', async (
   await expect.poll(focused).toBe('heading Your score?');
 });
 
+test('the title of a page does not take the focus from a field that is already in use', async ({ page }) => {
+  await page.goto('/search');
+  const field = page.getByRole('searchbox', { name: 'Search AniList for an anime' });
+  await expect(field).toBeFocused();
+  // The page can say that it enters after the first letters are typed (Chrome 159).
+  await page.locator('app-search').dispatchEvent('ionViewWillEnter');
+  await expect(field).toBeFocused();
+});
+
 test('the page behind a window is hidden from screen readers once the title is reached, and shows again after it', async ({
   page,
 }) => {
