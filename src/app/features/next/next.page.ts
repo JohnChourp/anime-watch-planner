@@ -13,6 +13,7 @@ import {
   IonToolbar,
 } from '@ionic/angular';
 
+import { isDemo } from '../../core/demo/demo-session';
 import type { ListEntry } from '../../core/list/anilist-list';
 import { groupFranchises, type ContentRole, type Franchise } from '../../core/list/franchise';
 import { ListService } from '../../core/list/list.service';
@@ -123,6 +124,10 @@ interface Editor {
 export class NextPage {
   protected readonly windowRole = windowRole();
   protected readonly list = inject(ListService);
+  /** The demo's anime are made up (6.4 Β), so the page does not credit AniList for them. */
+  protected readonly dataFrom = computed(() =>
+    isDemo(this.list.userId()) ? 'made-up demo data' : 'data from AniList',
+  );
   protected readonly deferralService = inject(DeferralService);
   protected readonly marksService = inject(ContentMarksService);
   /** The user's values for the configurable rules (task 5.6); the operator's defaults until changed. */

@@ -1,6 +1,7 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { App } from '@capacitor/app';
 
+import { anilistFetch } from '../anilist/anilist-fetch';
 import { UnauthorizedError } from '../auth/anilist-viewer';
 import { AuthService } from '../auth/auth.service';
 
@@ -59,7 +60,7 @@ type ScoreEdit = ProgressEdit;
 export class ListService {
   private readonly auth = inject(AuthService);
   private readonly store = inject(ListStore);
-  private fetchFn: typeof fetch = (...args) => fetch(...args);
+  private fetchFn: typeof fetch = anilistFetch;
   private readonly cache = signal<CachedList | null>(null);
   private loaded = false;
   private running: Promise<void> = Promise.resolve();

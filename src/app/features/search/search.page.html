@@ -73,7 +73,10 @@
       </li>
       }
     </ul>
-    }
+    } @if (demo()) {
+    <p class="credit">The demo has a few made-up anime. Try “harbor”, “planet” or “engine”.</p>
+    } @else {
     <p class="credit">Search results from AniList.</p>
+    }
   </section>
 </ion-content>

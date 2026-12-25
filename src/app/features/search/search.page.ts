@@ -12,6 +12,7 @@ import {
 } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth/auth.service';
+import { isDemo } from '../../core/demo/demo-session';
 import type { ListStatus, Media } from '../../core/list/anilist-list';
 import { ListService } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
@@ -56,6 +57,8 @@ export class SearchPage {
   /** The list entry of each anime already in the list, by media id. */
   protected readonly listed = computed(() => new Map((this.list.entries() ?? []).map((e) => [e.media.id, e])));
   protected readonly canEdit = computed(() => !!this.auth.viewer() && this.list.entries() !== null);
+  /** The demo searches its own few anime (6.4 Β), so the page says which words find some. */
+  protected readonly demo = computed(() => isDemo(this.auth.viewer()?.id));
   private readonly searchbar = viewChild(IonSearchbar);
   /** The words of "Search AniList" on the list, when the user's own list had nothing that matched (B1.4). */
   protected readonly initial = inject(ActivatedRoute).snapshot.queryParamMap.get('q') ?? '';

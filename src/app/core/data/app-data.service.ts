@@ -5,6 +5,7 @@ import { Share } from '@capacitor/share';
 
 import { AuthPlatform } from '../auth/auth-platform';
 import { AuthService } from '../auth/auth.service';
+import { DEMO_VIEWER } from '../demo/demo-session';
 import { ListService } from '../list/list.service';
 import type { AccountFile } from '../next/account-file';
 import { ContentMarksService } from '../next/content-marks.service';
@@ -25,6 +26,8 @@ const KEYS = ['deferrals', 'content-marks', 'rule-settings', 'feedback'] as cons
 type FileKey = (typeof KEYS)[number];
 /** Every account's files, with their temporary and damaged ones, and the copies an import kept (6.2). */
 const OUR_FILE = new RegExp(`^(?:${KEYS.join('|')}|before-import)-`);
+/** The demo's own among them (6.4 Β). */
+const DEMO_FILE = new RegExp(`${OUR_FILE.source}${DEMO_VIEWER.id}[-.]`);
 /** The exported files left in the app's cache folder. */
 const EXPORTED_FILE = /^anime-planner-\d{4}-\d{2}-\d{2}\.json$/;
 
@@ -203,6 +206,13 @@ export class AppDataService {
       throw new DataProblem(LIST_LEFT);
     }
     if (signOutProblem) throw new DataProblem(signOutProblem);
+  }
+
+  /** Opens the demo (6.4 Β) as new: what an earlier demo saved on this phone goes first. */
+  async startDemo(): Promise<void> {
+    await Promise.all(KEYS.map((key) => this.files[key].forget()));
+    await this.deleteFiles(DIR, DEMO_FILE).catch(() => undefined); // Made-up data: a leftover does no harm.
+    this.auth.startDemo();
   }
 
   private async deleteFiles(directory: Directory, ours: RegExp): Promise<void> {

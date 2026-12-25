@@ -1,7 +1,9 @@
 import { Injectable, inject, signal } from '@angular/core';
 
+import { anilistFetch } from '../anilist/anilist-fetch';
 import { UnauthorizedError } from '../auth/anilist-viewer';
 import { AuthService } from '../auth/auth.service';
+import { DEMO_TOKEN } from '../demo/demo-session';
 import { RateLimitedError, searchAnime, type Media } from '../list/anilist-list';
 
 /** AniList matches whole words, so "fri" finds nothing while "frieren" does (measured 2026-11-30). */
@@ -25,7 +27,7 @@ export type SearchState = 'idle' | 'loading' | 'done' | 'error';
 @Injectable({ providedIn: 'root' })
 export class SearchService {
   private readonly auth = inject(AuthService);
-  private fetchFn: typeof fetch = (...args) => fetch(...args);
+  private fetchFn: typeof fetch = anilistFetch;
   private readonly answers = new Map<string, Media[]>();
   private latest = '';
 
@@ -40,7 +42,9 @@ export class SearchService {
 
   async search(text: string): Promise<void> {
     const words = text.trim().replace(/\s+/g, ' ');
-    const key = words.toLowerCase();
+    const token = this.auth.accessToken();
+    // The demo's answers stay apart from AniList's (6.4 Β).
+    const key = (token === DEMO_TOKEN ? 'demo: ' : '') + words.toLowerCase();
     this.latest = key;
     this.message.set(null);
     if (!searchable(words)) {
@@ -54,7 +58,6 @@ export class SearchService {
       this.state.set('done');
       return;
     }
-    const token = this.auth.accessToken();
     if (!token) {
       this.results.set([]);
       this.state.set('idle');

@@ -1,6 +1,6 @@
 # Privacy Policy: Anime Planner for AniList
 
-Last updated: 23 December 2026
+Last updated: 25 December 2026
 
 This policy covers the mobile app **Anime Planner for AniList** (iOS and Android), made by Ioannis Chourpouliadis
 ("the developer"). It is an unofficial app, not affiliated with or endorsed by AniList.
@@ -10,8 +10,9 @@ never receives your data. Today the app has no ads, no analytics and no crash re
 
 ## What the app sends to AniList
 
-The app needs an AniList account. You sign in on AniList's own page, so the app never sees your password. AniList then
-gives the app a sign-in token. With it, the app sends these to AniList, over an encrypted connection (HTTPS):
+To plan your own list the app needs an AniList account. You sign in on AniList's own page, so the app never sees your
+password. AniList then gives the app a sign-in token. With it, the app sends these to AniList, over an encrypted
+connection (HTTPS):
 
 - **Who you are:** the token, to read your AniList user id and name and your anime list.
 - **The changes you make:** an anime you add, its status, the episodes you have watched and your score.
@@ -23,6 +24,9 @@ technical details of these requests.
 
 The app uses this only to show and update your list and to suggest what to watch next. What AniList does with data it
 receives is covered by [AniList's own privacy policy and terms](https://anilist.co/terms).
+
+**The demo** (**Try the demo**, on the first screen) needs no account. It shows a made-up list from inside the app and
+sends nothing to AniList or anyone else.
 
 ## What stays on your device
 

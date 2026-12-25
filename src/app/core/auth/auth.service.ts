@@ -1,5 +1,9 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 
+import { anilistFetch } from '../anilist/anilist-fetch';
+import { demoAniList } from '../demo/demo-anilist';
+import { DEMO_TOKEN, DEMO_VIEWER } from '../demo/demo-session';
+
 import { fetchViewer, UnauthorizedError, type Viewer } from './anilist-viewer';
 import { ANILIST } from './anilist.config';
 import { AuthPlatform } from './auth-platform';
@@ -21,7 +25,7 @@ export const SIGN_OUT_FAILED_MESSAGE =
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly platform = inject(AuthPlatform);
-  private fetchFn: typeof fetch = (...args) => fetch(...args);
+  private fetchFn: typeof fetch = anilistFetch;
   private readonly token = signal<StoredToken | null>(null);
   private deletingToken: Promise<void> | null = null;
   private started = false;
@@ -139,6 +143,18 @@ export class AuthService {
     }
   }
 
+  /**
+   * Opens the demo (6.4 Β): the app with a made-up list and no AniList account, so anyone can try it, Google's
+   * reviewer too. Its sign-in is only in memory: the next start of the app is signed out again.
+   */
+  startDemo(): void {
+    demoAniList.reset();
+    this.message.set(null);
+    this.viewer.set(DEMO_VIEWER);
+    this.token.set({ accessToken: DEMO_TOKEN, expiresAt: Infinity, sessionId: crypto.randomUUID() });
+    this.status.set('signedIn');
+  }
+
   /** Back to the sign-in screen without a message, e.g. when the user closes the AniList page. */
   cancelSignIn(): void {
     if (this.status() === 'signingIn') {
@@ -188,10 +204,14 @@ export class AuthService {
   /** Signs out on this device: forgets the token. ListService sees the status change and deletes the saved list. */
   async signOut(): Promise<void> {
     if (this.deletingToken) return this.deletingToken;
-    const sessionId = this.token()?.sessionId;
+    const { sessionId, accessToken } = this.token() ?? {};
     this.token.set(null);
     this.viewer.set(null);
     this.message.set(null);
+    if (accessToken === DEMO_TOKEN) {
+      this.status.set('signedOut'); // The demo saved no sign-in, so there is none to delete.
+      return;
+    }
     this.status.set('loading');
     this.deletingToken = this.platform
       .deleteToken()
