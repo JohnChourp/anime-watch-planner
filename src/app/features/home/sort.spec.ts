@@ -74,7 +74,10 @@ async function setUp(order?: SortOrder, entries = planned()) {
   };
   const modals = { create: vi.fn(async (_options: object) => modal), dismiss: vi.fn(async () => true) };
   TestBed.configureTestingModule({
-    providers: [provideRouter([]), { provide: ModalController, useValue: modals }],
+    providers: [
+      provideRouter(['home', 'next'].map((path) => ({ path, children: [] }))),
+      { provide: ModalController, useValue: modals },
+    ],
   });
   TestBed.overrideProvider(ListService, { useValue: list });
   TestBed.overrideProvider(AuthService, { useValue: auth });
@@ -97,12 +100,15 @@ async function setUp(order?: SortOrder, entries = planned()) {
     action();
     fixture.detectChanges();
   };
-  /** To another page and back, as Ionic and the router tell it. */
-  const leaveAndComeBack = async () => {
+  /** To another page and back, as Ionic and the router tell it: after a swipe on iOS, Ionic comes first. */
+  const leaveAndComeBack = async ({ swipe = false } = {}) => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/next');
     page.ionViewWillLeave();
-    await TestBed.inject(Router).navigateByUrl('/');
+    if (swipe) page.ionViewDidEnter();
+    await router.navigateByUrl('/home');
     show();
-    page.ionViewDidEnter();
+    if (!swipe) page.ionViewDidEnter();
   };
   show(() => page.chooseTab('PLANNING'));
   await settle();
@@ -203,10 +209,14 @@ describe('HomePage orders (B1.3)', () => {
     answer(4, { updatedAt: 102 });
     await leaveAndComeBack();
     expect(first()).toBe('Anime 4');
+    answer(2, { updatedAt: 102 });
     answer(3, { updatedAt: 103 });
-    show(() => view.comeBack());
+    await leaveAndComeBack({ swipe: true });
     expect(first()).toBe('Anime 3');
-    answer(2, { updatedAt: 104 });
+    answer(4, { updatedAt: 104 });
+    show(() => view.comeBack());
+    expect(first()).toBe('Anime 4');
+    answer(2, { updatedAt: 105 });
     show(() => page.onSearch('anime'));
     show(() => page.onSearch(''));
     expect(first()).toBe('Anime 2');

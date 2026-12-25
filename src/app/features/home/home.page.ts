@@ -46,7 +46,7 @@ import { ListViewService } from '../../core/list/list-view.service';
 import { ListService } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
 import { ContentMarksService } from '../../core/next/content-marks.service';
-import { heldStatus } from '../../shared/just-completed';
+import { celebrates } from '../../shared/just-completed';
 import { ScreenTitleDirective, windowRole } from '../../shared/screen-title.directive';
 import { SearchbarNameDirective } from '../../shared/searchbar-name.directive';
 
@@ -381,11 +381,15 @@ export class HomePage {
       if (this.view.returns()) untracked(() => this.sortOnReturn());
     });
     // Back on this page, from What next or Add for example. Not when Ionic says so: by then the place of the card is read,
-    // for its cover to land on (B7.4).
+    // for its cover to land on (B7.4). After a swipe from the edge on iOS the router comes last, so `away` is no help here.
+    let elsewhere = false;
     inject(Router)
       .events.pipe(takeUntilDestroyed())
       .subscribe((event) => {
-        if (event instanceof NavigationEnd && this.away) this.sortOnReturn();
+        if (!(event instanceof NavigationEnd)) return;
+        const here = event.urlAfterRedirects.split('?')[0] === '/home';
+        if (here && elsewhere) this.sortOnReturn();
+        elsewhere = !here;
       });
     this.moveCards();
   }
@@ -430,9 +434,8 @@ export class HomePage {
 
   private whyGone(anime: number): Gone {
     const entry = this.list.entries()?.find(({ media }) => media.id === anime);
-    const status = entry && heldStatus(entry, this.list);
-    if (status === this.tab()) return 'hidden';
-    return status === 'COMPLETED' ? 'completed' : 'moved';
+    if (entry?.status === this.tab()) return 'hidden';
+    return entry && celebrates(entry, this.list) ? 'completed' : 'moved';
   }
 
   /**

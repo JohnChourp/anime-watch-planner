@@ -20,8 +20,8 @@ export class CardMotion {
   private running: Animation[] = [];
   /** The copies of the cards that left. A new change lets them end, a new view does not. */
   private leaving: Animation[] = [];
-  /** When the others may close the gap of a card that shows its ✓. */
-  private gapFrom = 0;
+  /** Where all of it stands on the page when nothing moves. */
+  private layout = '';
 
   constructor(private readonly page: HTMLElement) {}
 
@@ -29,21 +29,22 @@ export class CardMotion {
   start(): (sameView: boolean, gone: (anime: number) => Gone) => void {
     const before = this.places();
     return (sameView, gone) => {
+      // Nothing has a new place, as when a note is only worded anew: what is on its way goes on, a gap held for a ✓ too.
+      const layout = this.layoutNow();
+      if (sameView && layout === this.layout) return;
+      this.layout = layout;
       for (const animation of this.running.splice(0)) animation.cancel();
-      if (!sameView) {
-        for (const animation of this.leaving.splice(0)) animation.cancel();
-        this.gapFrom = 0;
-      }
+      if (!sameView) for (const animation of this.leaving.splice(0)) animation.cancel();
       if (reducedMotion()) return;
+      let delay = 0;
       const now = this.places();
       for (const [anime, { element, rect }] of sameView ? before : []) {
         if (typeof anime !== 'string' || now.has(anime) || !onScreen(rect)) continue;
         const why = gone(Number(anime));
         if (why === 'hidden') continue;
-        if (why === 'completed') this.gapFrom = performance.now() + CHECK_MS;
+        if (why === 'completed') delay = CHECK_MS;
         this.fade(element, rect, why === 'completed');
       }
-      const delay = Math.max(0, this.gapFrom - performance.now());
       for (const [key, { element, rect }] of now) {
         const old = before.get(key)?.rect;
         if (!old || !isDrawn(old)) {
@@ -55,10 +56,20 @@ export class CardMotion {
     };
   }
 
+  private moving(): HTMLElement[] {
+    return [...this.page.querySelectorAll<HTMLElement>(MOVING)];
+  }
+
+  /** `offsetTop` leaves out a movement that is on its way. */
+  private layoutNow(): string {
+    return this.moving()
+      .map((element) => `${element.dataset['anime'] ?? ''}:${element.offsetTop}`)
+      .join();
+  }
+
   private places(): Places {
-    const elements = [...this.page.querySelectorAll<HTMLElement>(MOVING)];
     return new Map(
-      elements.map((element) => [
+      this.moving().map((element) => [
         element.dataset['anime'] ?? element,
         { element, rect: element.getBoundingClientRect() },
       ]),

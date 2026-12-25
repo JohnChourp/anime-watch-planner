@@ -9,7 +9,7 @@ import { ListService, type OnSaved } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
 import { CountMotionDirective } from '../../shared/count-motion.directive';
 import { HapticsService } from '../../shared/haptics.service';
-import { heldStatus, justCompleted } from '../../shared/just-completed';
+import { justCompleted } from '../../shared/just-completed';
 import { windowRole } from '../../shared/screen-title.directive';
 import { UndoService } from '../../shared/undo.service';
 
@@ -64,7 +64,7 @@ export class AnimeCardComponent {
   private readonly status = computed(
     () => this.list.statusEdits().get(this.entry().id)?.pending ?? this.entry().status,
   );
-  protected readonly check = justCompleted(() => heldStatus(this.entry(), this.list));
+  protected readonly check = justCompleted(this.entry, this.list);
   protected readonly progressLabel = computed(() => `${this.progress()} / ${this.entry().media.episodes ?? '?'}`);
   /** When the next episode airs, for a show watched while it airs (B2.1); no AniList call. */
   protected readonly nextEpisode = computed(() =>

@@ -40,6 +40,8 @@ export interface AddEdit {
 interface StatusEdit {
   mediaId: number;
   pending: ListStatus | null;
+  /** Undo puts this status back (B1.6). */
+  undo?: boolean;
   message: string;
   problem?: boolean;
 }
@@ -583,7 +585,7 @@ export class ListService {
     const show = (message: string) => {
       const edit = { mediaId, message };
       if (old.progress !== undefined) this.setProgressEdit(id, { ...edit, pending: old.progress });
-      if (old.status) this.setStatusEdit(id, { ...edit, pending: old.status });
+      if (old.status) this.setStatusEdit(id, { ...edit, pending: old.status, undo: true });
       if (old.score !== undefined) this.setScoreEdit(id, { ...edit, pending: old.score });
       return this.editsOf(id);
     };

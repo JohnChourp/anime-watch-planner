@@ -76,10 +76,15 @@ async function open(page: Page, entries: ReturnType<typeof entry>[], url = '/', 
       return route.fulfill({ json: { data: { Media } } });
     }
     if (query.includes('SaveMediaListEntry')) {
-      const { id, ...fields } = variables;
+      const { id, scoreRaw, ...fields } = variables;
       writes.push(variables);
       const saved = entries.find((item) => item.id === id)!;
-      Object.assign(saved, fields, { updatedAt: 1_800_000_000 });
+      Object.assign(
+        saved,
+        fields,
+        { updatedAt: 1_800_000_000 },
+        scoreRaw === undefined ? {} : { score: scoreRaw / 10 },
+      );
       // As AniList does at the last episode, whatever status was sent.
       if (completesByItself && fields.progress === saved.media.episodes) saved.status = 'COMPLETED';
       return route.fulfill({ json: { data: { SaveMediaListEntry: saved } } });
@@ -195,6 +200,45 @@ test('the cover lands on its card also when a +1 on the page gave the card a new
   const now = await top(page, 4);
   expect(now.y).toBeLessThan(old.y); // First now, as the last change.
   same(home.to, now);
+});
+
+test('on iOS the list is sorted again also after the swipe from the edge', async ({ page }) => {
+  await open(page, many(6), '/?ionic:mode=ios');
+  await page.getByRole('button', { name: 'Sort & filter' }).click();
+  await page.locator('app-sort-sheet').getByText('Last change').click();
+  await page.locator('app-sort-sheet').getByText('Done').click();
+  await expect(page.locator('ion-modal')).toHaveCount(0);
+  await cover(page, 4).click();
+  await opened(page);
+  await details(page).getByRole('button', { name: 'Watched one more episode of Title 04' }).click();
+  await expect(page.locator('ion-toast.undo')).toBeVisible();
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y: 400 }] });
+  await touch('touchStart', 5);
+  for (let x = 30; x <= 360; x += 30) {
+    await touch('touchMove', x);
+    await page.waitForTimeout(16);
+  }
+  await touch('touchEnd');
+  await expect(details(page)).toHaveCount(0);
+  await expect(page.locator('app-home .title').first()).toHaveText('Title 04');
+});
+
+test('a cover that the toolbar hides does not fly over it', async ({ page }) => {
+  await open(page, many(4));
+  await cover(page, 2).click();
+  await opened(page);
+  await details(page)
+    .locator('ion-content')
+    .evaluate((el) =>
+      (el as unknown as { scrollToPoint(x: number, y: number, ms: number): void }).scrollToPoint(0, 150, 0),
+    );
+  await expect.poll(async () => (await details(page).locator('.cover').boundingBox())!.y).toBeLessThan(0);
+  await still(page);
+  await back(page).click();
+  await expect(details(page)).toHaveCount(0);
+  expect((await moves(page)).filter(({ what }) => what.includes('cover'))).toEqual([]);
 });
 
 test('a card that is not in the tab any more gets no flight, and the page closes', async ({ page }) => {
@@ -385,6 +429,38 @@ test('a card that stays, as in the search, shows the ✓ on its own cover', asyn
   expect(await checks(page)).toEqual(['to-page']);
 });
 
+test('no ✓ when a Completed title stays so, after a change that failed or was undone', async ({ page }) => {
+  await open(page, [...many(2, { status: 'COMPLETED', progress: 12 }), entry(3)]);
+  await page.locator('ion-segment-button', { hasText: 'Completed' }).click();
+  await cover(page, 1).click();
+  await opened(page);
+  const status = (name: string) => details(page).getByRole('button', { name });
+  await status('Paused').click();
+  await page.locator('ion-toast.undo').getByRole('button', { name: 'Undo' }).click();
+  await expect(status('Completed')).toHaveAttribute('aria-pressed', 'true');
+  await page.route('https://graphql.anilist.co/**', (route) => route.fulfill({ status: 503, json: {} }));
+  await status('Paused').click();
+  await expect(details(page).getByRole('alert')).toBeVisible();
+  await expect(status('Completed')).toHaveAttribute('aria-pressed', 'true');
+  expect(await checks(page)).toEqual([]);
+});
+
+test('the ✓ of the page is not shown again on the card behind it', async ({ page }) => {
+  await open(page, many(3));
+  await page.getByRole('searchbox', { name: 'Search your list' }).fill('title 02');
+  await cover(page, 2).click();
+  await opened(page);
+  await details(page).getByRole('button', { name: 'Completed' }).click();
+  await expect.poll(() => checks(page)).toEqual(['frame']);
+  await details(page).getByRole('button', { name: 'Score 9', exact: true }).click();
+  await expect(page.locator('ion-toast.undo')).toContainText('Score');
+  await back(page).click();
+  await expect(details(page)).toHaveCount(0);
+  await expect(card(page, 2)).toContainText('Completed');
+  await still(page);
+  expect(await checks(page)).toEqual(['frame']);
+});
+
 test('a new count comes in from below after +1 and from above after −1', async ({ page }) => {
   await open(page, many(3));
   await plus(page, 1).click();
@@ -434,4 +510,14 @@ test('with "reduce motion" nothing moves', async ({ page }) => {
   await expect(card(page, 1)).toHaveCount(0);
   const ours = (await moves(page)).filter(({ what }) => !what.includes('alert') && !what.includes('toast'));
   expect(ours).toEqual([]);
+});
+
+test('"reduce motion" turned on while the app is open keeps the cover where it is', async ({ page }) => {
+  await open(page, many(4));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await cover(page, 2).click();
+  await opened(page);
+  await back(page).click();
+  await expect(details(page)).toHaveCount(0);
+  expect((await moves(page)).filter(({ what }) => what.includes('cover'))).toEqual([]);
 });

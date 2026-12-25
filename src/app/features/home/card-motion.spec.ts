@@ -2,7 +2,12 @@ import { CardMotion, type Gone } from './card-motion';
 
 /** The list as the page draws it: one card under the other, 100 px each, in a window of 768 (jsdom's own). */
 describe('CardMotion (B7.4)', () => {
-  let animations: { element: HTMLElement; frames: PropertyIndexedKeyframes; options: KeyframeAnimationOptions }[];
+  let animations: {
+    element: HTMLElement;
+    frames: PropertyIndexedKeyframes;
+    options: KeyframeAnimationOptions;
+    animation: Animation;
+  }[];
   let page: HTMLElement;
   let motion: CardMotion;
 
@@ -40,6 +45,9 @@ describe('CardMotion (B7.4)', () => {
       const top = this.parentElement ? [...this.parentElement.children].indexOf(this) * 100 : 0;
       return { top, bottom: top + 100, left: 0, width: 300 } as DOMRect;
     });
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getBoundingClientRect().top;
+    });
     Element.prototype.animate = function (this: HTMLElement, frames, options) {
       const animation = {
         cancel: () => (animation.oncancel as (() => void) | null)?.(),
@@ -49,6 +57,7 @@ describe('CardMotion (B7.4)', () => {
         element: this,
         frames: frames as PropertyIndexedKeyframes,
         options: options as KeyframeAnimationOptions,
+        animation,
       });
       return animation;
     } as typeof Element.prototype.animate;
@@ -86,16 +95,21 @@ describe('CardMotion (B7.4)', () => {
     expect(page.querySelector('.app-check')).toBeNull();
   });
 
-  it('holds the gap of a Completed one while its ✓ shows, also when something else changes meanwhile', () => {
+  it('holds the gap of a Completed one while its ✓ shows, and lets another change start at once', () => {
     expect(change([1, 3], 'completed')).toEqual([
       ['copy', 'fades', 400],
       ['3', 'translateY(100px)', 400],
     ]);
     expect(copies()[0].querySelector('.to-page')?.classList.contains('app-check')).toBe(true);
+    const cancelled = vi.fn();
+    animations[1].animation.cancel = cancelled;
+    expect(change([1, 3])).toEqual([]); // "Saving…" is over: no new place, so the gap is held on.
+    expect(cancelled).not.toHaveBeenCalled();
     expect(change([3, 1])).toEqual([
-      ['3', 'translateY(100px)', 400],
-      ['1', 'translateY(-100px)', 400],
+      ['3', 'translateY(100px)', 0],
+      ['1', 'translateY(-100px)', 0],
     ]);
+    expect(cancelled).toHaveBeenCalled();
     expect(copies()).toHaveLength(1);
   });
 
