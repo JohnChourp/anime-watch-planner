@@ -140,6 +140,60 @@ test('each Defer button, Skip box, window and search field says what it is about
   await expect(page.getByRole('dialog', { name: 'Your score?' })).toBeVisible();
 });
 
+test('a page and a window that open put a screen reader on their title', async ({ page }) => {
+  const focused = () =>
+    page.evaluate(() => {
+      const active = document.activeElement;
+      return `${active?.getAttribute('role') ?? active?.tagName} ${active?.textContent?.trim()}`;
+    });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await expect.poll(focused).toBe('heading Anime Planner');
+  await page.getByRole('link', { name: 'What to watch next' }).click();
+  await expect.poll(focused).toBe('heading What next');
+  await page.getByRole('button', { name: 'Defer First Part', exact: true }).first().click();
+  await expect.poll(focused).toBe('heading Defer');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('button', { name: 'Defer First Part', exact: true }).first()).toBeFocused();
+  await page.getByRole('link', { name: 'Your rules' }).click();
+  await expect.poll(focused).toBe('heading Rules');
+  await page.goBack();
+  await expect.poll(focused).toBe('heading What next');
+  await page.goBack();
+  await expect.poll(focused).toBe('heading Anime Planner');
+
+  // The search field of Add anime takes the focus itself and keeps it.
+  await page.getByRole('link', { name: 'Add anime' }).click();
+  const field = page.getByRole('searchbox', { name: 'Search AniList for an anime' });
+  await expect(field).toBeFocused();
+  await page.goBack();
+
+  await page.getByRole('button', { name: 'Watched one more episode of First Part' }).click();
+  await page.locator('ion-alert').getByRole('button', { name: 'Completed' }).click();
+  await expect.poll(focused).toBe('heading Your score?');
+});
+
+test('the page behind a window is hidden from screen readers once the title is reached, and shows again after it', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/next');
+  const behind = page.locator('ion-router-outlet');
+  const defer = page.locator('app-next ion-button', { hasText: 'Defer' }).first();
+  await defer.click();
+  await expect(page.getByRole('heading', { name: 'Defer', exact: true })).toBeFocused();
+  await expect(behind).toHaveAttribute('aria-hidden', 'true');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(behind).not.toHaveAttribute('aria-hidden');
+
+  // Closed before that moment, the page must not be hidden afterwards.
+  await defer.click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('heading', { name: 'Defer', exact: true })).toBeHidden();
+  await page.waitForTimeout(1200);
+  await expect(behind).not.toHaveAttribute('aria-hidden');
+});
+
 for (const [mode, min] of [
   ['md', 48],
   ['ios', 44],

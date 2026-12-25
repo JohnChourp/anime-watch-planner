@@ -6,6 +6,7 @@ import { nextEpisode, nextEpisodeLabel } from '../../core/list/airing';
 import type { ListEntry } from '../../core/list/anilist-list';
 import { ListService } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
+import { windowRole } from '../../shared/screen-title.directive';
 
 import { ScorePickerComponent } from './score-picker.component';
 import { ScoreSheetComponent } from './score-sheet.component';
@@ -112,7 +113,7 @@ export class AnimeCardComponent {
       component: ScoreSheetComponent,
       componentProps: { title: this.title() },
       cssClass: 'score-sheet',
-      htmlAttributes: { 'aria-label': 'Your score?' },
+      htmlAttributes: { 'aria-label': 'Your score?', role: windowRole() },
       breakpoints: [0, 1],
       initialBreakpoint: 1,
     });

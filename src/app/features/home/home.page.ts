@@ -27,6 +27,7 @@ import { matchesWords, searchText, searchWords, titleSearchText } from '../../co
 import { ListService } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
 import { ContentMarksService } from '../../core/next/content-marks.service';
+import { ScreenTitleDirective } from '../../shared/screen-title.directive';
 import { SearchbarNameDirective } from '../../shared/searchbar-name.directive';
 
 import { AnimeCardComponent } from './anime-card.component';
@@ -57,6 +58,7 @@ export const ANILIST_CREDIT = 'Data and cover images from AniList. Unofficial ap
     IonLabel,
     RouterLink,
     AnimeCardComponent,
+    ScreenTitleDirective,
     SearchbarNameDirective,
   ],
 })

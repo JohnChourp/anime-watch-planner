@@ -34,6 +34,7 @@ import {
 } from '../../core/next/recommend';
 import { DEFAULT_RULE_SETTINGS, type Deferral, type RuleSettings } from '../../core/next/rule-settings';
 import { RuleSettingsService } from '../../core/next/rule-settings.service';
+import { ScreenTitleDirective, windowRole } from '../../shared/screen-title.directive';
 
 const KIND_LABELS: Record<Suggestion['kind'], string> = {
   new: 'New',
@@ -106,9 +107,21 @@ interface Editor {
   templateUrl: 'next.page.html',
   styleUrls: ['next.page.scss', 'deferral-sheet.scss', 'content-role.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonButtons, IonBackButton, IonButton, IonTitle, IonContent, IonModal, RouterLink],
+  imports: [
+    IonHeader,
+    IonToolbar,
+    IonButtons,
+    IonBackButton,
+    IonButton,
+    IonTitle,
+    IonContent,
+    IonModal,
+    RouterLink,
+    ScreenTitleDirective,
+  ],
 })
 export class NextPage {
+  protected readonly windowRole = windowRole();
   protected readonly list = inject(ListService);
   protected readonly deferralService = inject(DeferralService);
   protected readonly marksService = inject(ContentMarksService);

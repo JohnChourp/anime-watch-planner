@@ -16,6 +16,7 @@ import type { ListStatus, Media } from '../../core/list/anilist-list';
 import { ListService } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
 import { MIN_SEARCH_LENGTH, searchable, SearchService } from '../../core/search/search.service';
+import { ScreenTitleDirective } from '../../shared/screen-title.directive';
 import { SearchbarNameDirective } from '../../shared/searchbar-name.directive';
 
 /** Typing must pause this long before a search is sent (task 4.1). */
@@ -36,6 +37,7 @@ export const SEARCH_DEBOUNCE_MS = 500;
     IonContent,
     IonSearchbar,
     IonSpinner,
+    ScreenTitleDirective,
     SearchbarNameDirective,
   ],
 })

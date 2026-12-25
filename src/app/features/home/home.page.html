@@ -1,6 +1,6 @@
 <ion-header [translucent]="true">
   <ion-toolbar>
-    <ion-title>Anime Planner</ion-title>
+    <ion-title appScreenTitle>Anime Planner</ion-title>
     @if (list.entries() && auth.viewer()) {
     <ion-buttons slot="end">
       <ion-button routerLink="/next" aria-label="What to watch next">What next</ion-button>

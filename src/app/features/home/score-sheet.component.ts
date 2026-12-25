@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, inject, Input } from '@angular/core';
 import { ModalController } from '@ionic/angular';
 
+import { ScreenTitleDirective } from '../../shared/screen-title.directive';
+
 import { ScorePickerComponent } from './score-picker.component';
 
 /** "Your score?" after a title is marked Completed (B1.1): one tap on a score, or Skip. */
@@ -9,7 +11,7 @@ import { ScorePickerComponent } from './score-picker.component';
   templateUrl: 'score-sheet.component.html',
   styleUrls: ['score-sheet.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ScorePickerComponent],
+  imports: [ScorePickerComponent, ScreenTitleDirective],
 })
 export class ScoreSheetComponent {
   /** Set by the modal's componentProps. */

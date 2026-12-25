@@ -33,6 +33,7 @@ import {
   RuleSettingsService,
   SEQUEL_GAP_CHOICES,
 } from '../../core/next/rule-settings.service';
+import { ScreenTitleDirective } from '../../shared/screen-title.directive';
 
 type Switch = 'backlogIsPlanning' | 'wholeFranchise' | 'skipRecaps' | 'waitForReleasing';
 type NumberKey = 'sequelGapMonths' | 'lowScoreThreshold' | 'moodMonths';
@@ -70,6 +71,7 @@ const NUMBER_CHOICES: Record<NumberKey, readonly number[]> = {
     IonSelectOption,
     IonSegment,
     IonSegmentButton,
+    ScreenTitleDirective,
   ],
 })
 export class SettingsPage {

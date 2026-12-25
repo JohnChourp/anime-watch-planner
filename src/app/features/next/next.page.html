@@ -3,7 +3,7 @@
     <ion-buttons slot="start">
       <ion-back-button defaultHref="/home" text="List"></ion-back-button>
     </ion-buttons>
-    <ion-title>What next</ion-title>
+    <ion-title appScreenTitle>What next</ion-title>
     <ion-buttons slot="end">
       <ion-button routerLink="/settings" aria-label="Your rules">Rules</ion-button>
     </ion-buttons>
@@ -301,7 +301,13 @@
     }
   </section>
 
-  <ion-modal aria-label="Deferral" [isOpen]="!!editor()" [canDismiss]="!saving()" (didDismiss)="dismissed()">
+  <ion-modal
+    [attr.role]="windowRole"
+    aria-label="Deferral"
+    [isOpen]="!!editor()"
+    [canDismiss]="!saving()"
+    (didDismiss)="dismissed()"
+  >
     <ng-template>
       @if (editor(); as editor) {
       <ion-header>
@@ -309,7 +315,7 @@
           <ion-buttons slot="start">
             <ion-button [disabled]="saving()" (click)="closeEditor()">Cancel</ion-button>
           </ion-buttons>
-          <ion-title>{{ editor.existing.length ? 'Edit deferral' : 'Defer' }}</ion-title>
+          <ion-title appScreenTitle>{{ editor.existing.length ? 'Edit deferral' : 'Defer' }}</ion-title>
           <ion-buttons slot="end">
             <ion-button [strong]="true" [disabled]="!canSave()" (click)="save()">Save</ion-button>
           </ion-buttons>
