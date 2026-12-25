@@ -25,7 +25,11 @@ export class CardMotion {
   /** The text each card had when its height was measured. */
   private readonly measured = new WeakMap<HTMLElement, string | null>();
 
-  constructor(private readonly page: HTMLElement) {}
+  constructor(private readonly page: HTMLElement) {
+    // Whatever changes a card, also off the screen or while another page is open, and before it is drawn. It ends with the page.
+    const changes = new MutationObserver(() => this.knowHeights());
+    changes.observe(page, { subtree: true, childList: true, characterData: true });
+  }
 
   /** Reads the places before the page changes. What it gives back plays the change, once the page has changed. */
   start(): (sameView: boolean, gone: (anime: number) => Gone) => void {

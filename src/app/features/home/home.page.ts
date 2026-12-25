@@ -409,7 +409,7 @@ export class HomePage {
 
   ionViewDidEnter(): void {
     this.away = false;
-    this.motion.knowHeights(); // The list or the phone may have changed meanwhile.
+    this.motion.knowHeights(); // What changed while the page was hidden had no height.
   }
 
   ionViewWillLeave(): void {
@@ -434,7 +434,6 @@ export class HomePage {
       this.list.progressEdits();
       this.list.statusEdits();
       this.list.scoreEdits();
-      this.now(); // "Ep 8 in 2 hours" goes when it has aired.
       const sameView = view === before;
       before = view;
       if (this.away) return;

@@ -127,14 +127,41 @@ test('a phone that is turned gets the new heights', async ({ page }) => {
 test('a card that changes off the screen gets its new height', async ({ page }) => {
   await open(page);
   await noHelp(page);
-  const cards = page.locator('app-home .card-main');
-  await cards.nth(2).click();
-  await scroll(page, 700, 6);
-  // Another card is opened, so the one far above closes.
-  await cards.nth(45).click();
-  await expect(cards.nth(2)).toHaveAttribute('aria-expanded', 'false');
+  const first = page.locator('app-home .card-main').nth(2);
+  await first.click();
+  await scroll(page, 700, 12);
+  // Another card is opened, so the one far above closes, and what is on the screen slides up.
+  const slides = await page.evaluate(async () => {
+    const cards = [...document.querySelectorAll<HTMLElement>('app-home app-anime-card')];
+    const card = cards.find((el) => el.getBoundingClientRect().top > 300)!;
+    const button = card.querySelector<HTMLElement>('.card-main')!;
+    button.focus({ preventScroll: true }); // As a tap does: a card with the focus in it is never left out.
+    button.click();
+    for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+    return card.getAnimations().length;
+  });
+  expect(slides).toBe(1);
+  await expect(first).toHaveAttribute('aria-expanded', 'false');
   await page.waitForFunction(() => document.getAnimations().every(({ playState }) => playState === 'finished'));
-  expect((await scroll(page, -300, 20)).worst).toBeLessThan(2);
+  expect((await scroll(page, -300, 30)).worst).toBeLessThan(2);
+});
+
+test('whatever changes a card, its height is measured again', async ({ page }) => {
+  await open(page);
+  await noHelp(page);
+  const card = page.locator('app-home app-anime-card').nth(2);
+  const grow = () => card.locator('.title').evaluate((title) => title.append(' and more words'.repeat(20)));
+  await scroll(page, 700, 12);
+  await grow();
+  expect((await scroll(page, -300, 30)).worst).toBeLessThan(2);
+  // While another page is open there is nothing to measure, so on the way back the card is laid out as it is.
+  await page.getByRole('link', { name: 'About Title 001', exact: true }).click();
+  await expect(page.locator('app-home')).toBeHidden();
+  await expect(card).toHaveClass(/known/);
+  await grow();
+  await expect(card).not.toHaveClass(/known/);
+  await details(page).getByRole('button', { name: 'List', exact: true }).click();
+  await expect(card).toHaveClass(/known/);
 });
 
 test('the heights are known again after the phone was turned on another page', async ({ page }) => {
