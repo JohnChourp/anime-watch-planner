@@ -105,6 +105,16 @@ button {
   color: var(--ion-color-danger);
 }
 
+// The card shows its title; a screen reader reads a message alone, wherever the user is by then (B1.5).
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .details {
   padding: 0 var(--app-space-2) var(--app-space-2);
 }

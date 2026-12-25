@@ -1,3 +1,4 @@
+import { Directory } from '@capacitor/filesystem';
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
 
 /** Swipes on a card (B1.5), with real touches: right is +1, left opens the six statuses. */
@@ -314,7 +315,7 @@ test('a status that was not saved is said on its closed card, and can be sent ag
   await swipe(page, main(page, 'Alpha'), enough, 230);
   await sheet(page).getByRole('button', { name: 'Dropped' }).click();
   const problem = page.getByRole('alert').filter({ hasText: 'Could not confirm the change' });
-  await expect(card(page, 'Alpha').getByRole('alert')).toContainText('Could not confirm the change');
+  await expect(card(page, 'Alpha').getByRole('alert')).toHaveText(/^\s*Alpha — Could not confirm the change/);
   await expect(problem).toHaveCount(1);
   // In another tab its card is not there, so the page says it, with the name.
   await page.locator('ion-segment-button', { hasText: 'Planning' }).click();
@@ -332,7 +333,12 @@ test('a status that was not saved is said on its closed card, and can be sent ag
 
 test('before the app has reached AniList the sheet opens with its choices off, and says why', async ({ page }) => {
   const anilist = await open(page, [entry(1, 'Alpha')]);
-  await page.waitForTimeout(500); // The list is saved on the device.
+  const saved = (directory: Directory) =>
+    window.Capacitor.Plugins.Filesystem.stat({ path: 'anilist-list.json', directory }).then(
+      () => true,
+      () => false,
+    );
+  await expect.poll(() => page.evaluate(saved, Directory.LibraryNoCloud)).toBe(true);
   anilist.offline = true;
   await page.reload();
   await expect(plus(page, 'Alpha')).toBeDisabled();
@@ -362,6 +368,15 @@ test('an open card and the results of the search swipe too', async ({ page }) =>
   await swipe(page, main(page, 'Bravo'), enough, 20);
   await expect(card(page, 'Bravo').getByText('6 / 12')).toBeVisible();
   await expect.poll(() => anilist.writes.at(-1)).toEqual({ id: 200, progress: 6 });
+
+  // The field does not get the focus back after the sheet: the phone would open its keyboard again.
+  const field = page.getByRole('searchbox', { name: 'Search your list' });
+  await field.tap();
+  await expect(field).toBeFocused();
+  await swipe(page, main(page, 'Bravo'), -enough, 230);
+  await sheet(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(field).not.toBeFocused();
 });
 
 test('under "reduce motion" the row follows the finger and is back at once', async ({ page }) => {

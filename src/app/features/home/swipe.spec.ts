@@ -34,15 +34,19 @@ describe('SwipeRowComponent (B1.5)', () => {
     const row = element.querySelector<HTMLElement>('app-swipe-row')!;
     Object.defineProperty(row, 'offsetWidth', { value: 300 });
     const finger = row.querySelector('p')!;
-    const touch = (type: string, x: number, others: object[] = []) =>
+    const touch = (type: string, x: number, { down = 0, lifted = 0 } = {}) =>
       finger.dispatchEvent(
         Object.assign(new Event(type, { bubbles: true }), {
-          changedTouches: [{ clientX: x, clientY: 20 }],
-          targetTouches: others,
+          changedTouches: [{ clientX: x, clientY: 20 }, ...Array(lifted).fill({})],
+          targetTouches: Array(down).fill({}),
         }),
       );
+    const behind = () => {
+      fixture.detectChanges();
+      return element.querySelector('.behind span')?.textContent ?? null;
+    };
     const content = element.querySelector<HTMLIonContentElement>('ion-content')!;
-    return { fixture, host: fixture.componentInstance, content, touch };
+    return { fixture, host: fixture.componentInstance, content, touch, behind };
   }
 
   it('counts the finger, not the moves that the browser sent: one long move is a whole swipe', async () => {
@@ -69,12 +73,25 @@ describe('SwipeRowComponent (B1.5)', () => {
     expect(host.swipes).toEqual(['right']);
   });
 
-  it('does nothing when another finger is still on the card', async () => {
+  it('does nothing with two fingers on the same spot, whichever lifts first', async () => {
     const { host, touch } = await setUp();
+    for (const second of [{ down: 1 }, { lifted: 1 }]) {
+      touch('touchstart', 50);
+      touch('touchmove', 70);
+      touch('touchend', 260, second);
+      expect(host.swipes).toEqual([]);
+    }
+  });
+
+  it('leaves no label behind the row when nothing has to move back', async () => {
+    const { touch, behind } = await setUp();
     touch('touchstart', 50);
     touch('touchmove', 70);
-    touch('touchend', 260, [{}]);
-    expect(host.swipes).toEqual([]);
+    touch('touchmove', 90);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(behind()).toBe('+1');
+    touch('touchend', 90);
+    expect(behind()).toBeNull();
   });
 
   it('gives the scrolling of the page back also when the card goes away under the finger', async () => {

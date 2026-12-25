@@ -47,7 +47,9 @@
 }
 @let edit = list.statusEdits().get(entry().id);
 @if (edit?.problem) {
-  <p class="card-note problem" role="alert">{{ edit?.message }}</p>
+  <p class="card-note problem" role="alert">
+    <span class="spoken">{{ title() }} — </span>{{ edit?.message }}
+  </p>
 } @else if (!open() && edit?.pending && !list.progressEdits().get(entry().id)?.pending) {
   <p class="card-note" role="status"><ion-spinner name="dots" aria-hidden="true"></ion-spinner>{{ edit?.message }}</p>
 }

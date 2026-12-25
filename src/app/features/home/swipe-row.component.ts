@@ -46,6 +46,8 @@ export class SwipeRowComponent {
   private content: HTMLIonContentElement | null = null;
   /** Where the finger went down. Ionic's own start is where it saw a swipe, a little later. */
   private from = 0;
+  /** How far the finger has to be for the swipe to count, in px. */
+  private enough = 0;
   private rightOff = false;
   private endedAt = -Infinity;
 
@@ -57,6 +59,8 @@ export class SwipeRowComponent {
         gestureName: 'card-swipe',
         gesturePriority: 100,
         threshold: SLOP,
+        // As a tap on a button does: the search field would get the focus, and the keyboard, back after the sheet.
+        blurOnStart: true,
         canStart: (detail) => this.canStart(detail),
         onStart: () => this.start(),
         onMove: (detail) => this.move(detail),
@@ -83,6 +87,7 @@ export class SwipeRowComponent {
   private start(): void {
     this.content = this.row.closest('ion-content');
     if (this.content) this.content.scrollY = false;
+    this.enough = this.row.offsetWidth / 2;
     this.front().nativeElement.classList.add('held');
   }
 
@@ -93,18 +98,20 @@ export class SwipeRowComponent {
     const x = side ? Math.sign(finger) * Math.max(0, Math.abs(finger) - SLOP) : 0;
     this.front().nativeElement.style.transform = `translateX(${x}px)`;
     this.side.set(x ? side : null);
-    this.counts.set(!!x && Math.abs(finger) >= this.row.offsetWidth / 2);
+    this.counts.set(!!x && Math.abs(finger) >= this.enough);
   }
 
   private end(detail: GestureDetail): void {
     this.move(detail);
+    const { type, targetTouches, changedTouches } = detail.event as TouchEvent;
+    // Not when the phone took the touch over, as Android's Back gesture does, nor with a second finger on the same spot:
+    // then the place may be the other finger's.
+    const alone = !targetTouches?.length && !(changedTouches?.length > 1);
+    const side = this.counts() && alone && type !== 'touchcancel' ? this.side() : null;
     this.endedAt = performance.now();
     this.release();
-    // The phone took the touch over, as Android's Back gesture does, or another finger is still on the card.
-    const { type, targetTouches } = detail.event as TouchEvent;
-    if (!this.counts() || type === 'touchcancel' || targetTouches?.length) return;
-    if (this.side() === 'right') this.right.emit();
-    else this.left.emit();
+    if (side === 'right') this.right.emit();
+    if (side === 'left') this.left.emit();
   }
 
   /** The row goes back to its place. */
@@ -114,6 +121,8 @@ export class SwipeRowComponent {
     const front = this.front().nativeElement;
     front.classList.remove('held');
     front.style.transform = '';
+    // Moved and let go within one frame, it has no way back to show, and `transitionend` would not come.
+    if (!front.getAnimations?.().length) this.side.set(null);
   }
 
   /** The row is back in its place, so the label behind it can go. Its buttons have transitions of their own. */
