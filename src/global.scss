@@ -59,8 +59,9 @@
   }
 }
 
-/* A bottom sheet as tall as its content: the score question (B1.1), Sort & filter (B1.3). */
+/* A bottom sheet as tall as its content: the score question (B1.1), Sort & filter (B1.3), the statuses (B1.5). */
 ion-modal.score-sheet,
+ion-modal.status-sheet,
 ion-modal.sort-sheet {
   --height: auto;
   --border-radius: var(--app-radius-l) var(--app-radius-l) 0 0;
