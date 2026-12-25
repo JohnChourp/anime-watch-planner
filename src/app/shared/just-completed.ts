@@ -24,6 +24,8 @@ export function heldStatus({ id, status }: ListEntry, list: Edits): ListStatus {
 export function justCompleted(status: () => ListStatus | undefined): WritableSignal<boolean> {
   return linkedSignal<ListStatus | undefined, boolean>({
     source: status,
-    computation: (now, before) => now === 'COMPLETED' && !!before?.source && before.source !== now,
+    // Worked out again at every change of the list, so the same status keeps the answer it had.
+    computation: (now, before) =>
+      before && now === before.source ? before.value : now === 'COMPLETED' && !!before?.source,
   });
 }

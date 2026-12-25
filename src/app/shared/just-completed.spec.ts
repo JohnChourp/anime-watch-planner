@@ -20,6 +20,20 @@ describe('justCompleted (B7.4)', () => {
     expect(check()).toBe(false);
   });
 
+  it('keeps saying so while something else of the list changes, and does not start again once it is over', () => {
+    const status = signal<ListStatus>('CURRENT');
+    const edits = signal(0);
+    const check = justCompleted(() => (edits(), status()));
+    check();
+    status.set('COMPLETED');
+    expect(check()).toBe(true);
+    edits.set(1); // As when AniList's answer clears "Saving…".
+    expect(check()).toBe(true);
+    check.set(false);
+    edits.set(2);
+    expect(check()).toBe(false);
+  });
+
   it('says nothing for a title that is Completed already, nor when its list comes in', () => {
     expect(setUp('COMPLETED').check()).toBe(false);
     expect(setUp().change('COMPLETED')).toBe(false);

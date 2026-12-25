@@ -112,6 +112,14 @@ const plus = (page: Page, n: number) => card(page, n).locator('.step');
 const flying = (page: Page) => page.locator('ion-router-outlet > .cover');
 const top = async (page: Page, n: number) => (await cover(page, n).locator('.cover').boundingBox())!;
 
+/** The page of an anime has opened: Ionic lets it be touched, and the cover has landed. */
+async function opened(page: Page) {
+  await page.waitForFunction(() => {
+    const details = document.querySelector<HTMLElement>('app-details:not(.ion-page-invisible)');
+    return details?.style.pointerEvents === '' && !document.querySelector('ion-router-outlet > .cover');
+  });
+}
+
 /** Does `act`, holds the flight and says where it starts and ends, and whether the two covers in place are hidden. */
 async function flight(page: Page, act: () => Promise<unknown>) {
   const seen = page.evaluate(
@@ -179,6 +187,7 @@ test('the cover lands on its card also when a +1 on the page gave the card a new
   await expect(page.locator('ion-modal')).toHaveCount(0);
   const old = await top(page, 4);
   await cover(page, 4).click();
+  await opened(page);
   await details(page).getByRole('button', { name: 'Watched one more episode of Title 04' }).click();
   await expect(page.locator('ion-toast.undo')).toBeVisible();
   const home = await flight(page, () => back(page).click());
@@ -191,6 +200,7 @@ test('the cover lands on its card also when a +1 on the page gave the card a new
 test('a card that is not in the tab any more gets no flight, and the page closes', async ({ page }) => {
   await open(page, many(4));
   await cover(page, 2).click();
+  await opened(page);
   await details(page).getByRole('button', { name: 'Paused' }).click();
   await expect(page.locator('ion-toast.undo')).toBeVisible();
   await still(page);
@@ -219,8 +229,7 @@ test('the list is just there when the user comes back: nothing on it comes in ag
 test('on iOS the cover follows the swipe from the edge, also when it is let go early', async ({ page }) => {
   await open(page, many(4), '/?ionic:mode=ios');
   await cover(page, 3).click();
-  await expect(flying(page)).toHaveCount(0);
-  await still(page);
+  await opened(page);
   const cdp = await page.context().newCDPSession(page);
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) =>
     cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y: 500 }] });
@@ -233,13 +242,7 @@ test('on iOS the cover follows the swipe from the edge, also when it is let go e
   const large = (await details(page).locator('.cover').boundingBox())!;
   await touch('touchStart', 5);
   await drag(5, 200);
-  // Ionic is ready a moment after the finger starts, and hears only of a finger that moves.
-  let x = 200;
-  const widthNow = async () => {
-    await touch('touchMove', (x = x === 200 ? 201 : 200));
-    return (await flying(page).boundingBox())!.width;
-  };
-  await expect.poll(widthNow).toBeLessThan(large.width - 10);
+  await expect.poll(async () => (await flying(page).boundingBox())?.width).toBeLessThan(large.width - 10);
   expect((await flying(page).boundingBox())!.width).toBeGreaterThan(48);
   await drag(200, 30);
   await page.waitForTimeout(200);
@@ -358,7 +361,7 @@ test('"Not now" on the last episode shows no ✓, though AniList answers Complet
 test('Completed on the page of an anime shows the ✓ on its cover, once', async ({ page }) => {
   await open(page, many(3));
   await cover(page, 1).click();
-  await expect(flying(page)).toHaveCount(0);
+  await opened(page);
   const status = (name: string) => details(page).getByRole('button', { name });
   await status('Completed').click();
   await expect.poll(() => checks(page)).toEqual(['frame']);
@@ -369,6 +372,17 @@ test('Completed on the page of an anime shows the ✓ on its cover, once', async
   await expect(status('Paused')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('ion-toast.undo')).toContainText('Moved to Paused');
   expect(await checks(page)).toEqual(['frame']);
+});
+
+test('a card that stays, as in the search, shows the ✓ on its own cover', async ({ page }) => {
+  await open(page, many(3));
+  await page.getByRole('searchbox', { name: 'Search your list' }).fill('title 02');
+  await expect(page.locator('.found')).toHaveText('1 found');
+  await card(page, 2).locator('.card-main').click();
+  await card(page, 2).getByRole('button', { name: 'Completed' }).click();
+  await expect.poll(() => checks(page)).toEqual(['to-page']);
+  await expect(cover(page, 2)).not.toHaveClass(/app-check/);
+  expect(await checks(page)).toEqual(['to-page']);
 });
 
 test('a new count comes in from below after +1 and from above after −1', async ({ page }) => {
