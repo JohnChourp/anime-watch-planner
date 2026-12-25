@@ -1,0 +1,22 @@
+<div class="sheet ion-content-scroll-host">
+  <h2 appScreenTitle>Watch status</h2>
+  <p class="tab">{{ title }}</p>
+  <div class="sorts">
+    @for (choice of statuses; track choice.value) {
+      <button
+        type="button"
+        [attr.aria-pressed]="shown() === choice.value"
+        [disabled]="!auth.viewer()"
+        (click)="choose(choice.value)"
+      >
+        {{ choice.label }}
+      </button>
+    }
+  </div>
+  @if (!auth.viewer()) {
+    <p class="tab" role="status">AniList cannot be reached yet. Close this, then pull down to refresh.</p>
+  }
+  <div class="actions one">
+    <button type="button" class="plain" (click)="cancel()">Cancel</button>
+  </div>
+</div>

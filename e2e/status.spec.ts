@@ -180,17 +180,24 @@ test('distinguishes namesakes and keeps a delayed failure attached to its anime 
   await openCard(page, labels[1]);
   release();
   const failure = page.getByRole('alert').filter({ hasText: 'Could not confirm' });
-  await expect(failure).toHaveText(/^Twin \(2020, Movie\) #122.*Could not confirm/);
+  const failureOf = (label: string) =>
+    page
+      .locator('app-anime-card')
+      .filter({ has: page.locator('.title').getByText(label, { exact: true }) })
+      .getByRole('alert')
+      .filter({ hasText: 'Could not confirm' });
+  await expect(failureOf(labels[2])).toBeVisible();
+  await expect(failure).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Watching', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await openCard(page, labels[2]);
   await expect(page.getByText(/Could not confirm/)).toHaveCount(1);
   await closeCard(page);
-  await expect(failure).toBeVisible();
+  await expect(failureOf(labels[2])).toBeVisible();
   await openCard(page, labels[1]);
   await page.getByRole('button', { name: 'Dropped', exact: true }).click();
   await expect(failure).toHaveCount(2);
-  await expect(failure.filter({ hasText: labels[1] })).toBeVisible();
-  await expect(failure.filter({ hasText: labels[2] })).toBeVisible();
+  await expect(failureOf(labels[1])).toBeVisible();
+  await expect(failureOf(labels[2])).toBeVisible();
 });
 
 test('explains how to enable editing after an offline start and enables it on pull-to-refresh', async ({ page }) => {
@@ -505,8 +512,10 @@ test('keeps a title-specific storage warning until the offline list is actually 
   await openCard(page, 'First title');
   await expect(page.getByText('Saved to AniList.', { exact: true })).toBeVisible();
   await button('Dropped').click();
+  // On its card, which is open; without its card, as below, the page says it with the title.
   const remoteError = page.getByRole('alert').filter({ hasText: 'Could not confirm' });
-  await expect(remoteError).toContainText('First title');
+  await expect(page.locator('app-anime-card').filter({ hasText: 'First title' }).locator(remoteError)).toBeVisible();
+  await expect(remoteError).toHaveCount(1);
   await expect(warning).toBeVisible();
   await expect(page.getByText('Saved to AniList.', { exact: false })).toHaveCount(0);
   await expect(button('Paused')).toHaveAttribute('aria-pressed', 'true');

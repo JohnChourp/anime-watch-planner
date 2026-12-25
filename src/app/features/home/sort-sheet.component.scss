@@ -1,4 +1,4 @@
-// As tall as its content; on a small screen or with large text it scrolls.
+// Also the look of the status sheet (B1.5). As tall as its content; on a small screen or with large text it scrolls.
 .sheet {
   width: min(100%, 36rem);
   max-height: 85vh;
@@ -19,6 +19,7 @@ h2 {
 
 .tab {
   color: var(--ion-color-medium);
+  overflow-wrap: anywhere;
 }
 
 fieldset {
@@ -49,6 +50,11 @@ legend {
 
 .actions {
   margin-top: var(--app-space-5);
+
+  &.one {
+    grid-template-columns: 1fr;
+    margin-top: var(--app-space-2);
+  }
 }
 
 // The same buttons as the statuses of the card.

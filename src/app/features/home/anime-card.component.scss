@@ -2,6 +2,7 @@
   display: block;
   border: 1px solid var(--ion-color-light-shade);
   border-radius: var(--app-radius-m);
+  overflow: hidden; // The row that can be swiped has square corners (B1.5).
   text-align: start;
   animation: app-fade-up var(--app-motion-medium) var(--app-ease) both;
 }
@@ -102,6 +103,16 @@ button {
 
 .problem {
   color: var(--ion-color-danger);
+}
+
+// The card shows its title; a screen reader reads a message alone, wherever the user is by then (B1.5).
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .details {

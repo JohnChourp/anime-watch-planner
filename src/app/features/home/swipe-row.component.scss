@@ -1,0 +1,62 @@
+// Up and down stays the scrolling of the page; sideways is ours (B1.5).
+:host {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.front {
+  position: relative;
+  background: var(--ion-background-color, white);
+  transition: transform var(--app-motion-medium) var(--app-ease);
+
+  // The row follows the finger as it is, and only its way back moves by itself.
+  &.held {
+    transition: none;
+  }
+}
+
+.behind {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--app-space-4);
+  background: var(--ion-color-light);
+  color: var(--ion-text-color, black);
+  font-size: var(--app-font-title);
+  font-weight: 700;
+
+  &.left {
+    justify-content: flex-end;
+  }
+
+  &::before {
+    position: absolute;
+    inset: 0;
+    background: var(--ion-color-primary);
+    content: '';
+    opacity: 0;
+    transition: opacity var(--app-motion-short) var(--app-ease);
+  }
+
+  span {
+    position: relative;
+    transform: scale(0.85);
+    transition: transform var(--app-motion-short) var(--app-ease);
+  }
+}
+
+// Let go now, and it counts.
+.counts {
+  color: var(--ion-color-primary-contrast);
+
+  &::before {
+    opacity: 1;
+  }
+
+  span {
+    transform: none;
+  }
+}

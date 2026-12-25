@@ -264,7 +264,7 @@ for (const [colorScheme, background] of [
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`the list and its Sort & filter sheet read well in ${colorScheme} (B1.3)`, async ({ page }) => {
+  test(`the list and its two sheets read well in ${colorScheme} (B1.3, B1.5)`, async ({ page }) => {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     await page.goto('/');
     const button = page.getByRole('button', { name: 'Sort & filter' });
@@ -277,6 +277,16 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(page.locator('app-sort-sheet')).toBeHidden();
     await expect(page.getByText('1 of 1 · TV')).toBeVisible();
     expect(await paleTexts(page, 'app-home .editor', background)).toEqual([]);
+
+    // The statuses, after a swipe to the left.
+    const row = (await page.locator('.card-row').first().boundingBox())!;
+    await page.mouse.move(row.x + row.width - 20, row.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(row.x + 60, row.y + 20, { steps: 6 });
+    await page.mouse.up();
+    await expect(page.locator('app-status-sheet').getByRole('button', { name: 'Cancel' })).toBeVisible();
+    expect(await paleTexts(page, 'app-status-sheet', background)).toEqual([]);
+    expect(await smallControls(page, 48)).toEqual([]);
   });
 }
 
