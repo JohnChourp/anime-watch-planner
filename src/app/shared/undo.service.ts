@@ -113,12 +113,18 @@ export class UndoService {
     void this.list.restore(offer.after, offer.old).then(async ({ done, problem }) => {
       if (done) await undone?.();
       if (!problem) return;
-      // The card says it too, but with another status it is in another tab, and the user may have left its page.
-      if (!offer.old.status && card?.getClientRects().length) return;
+      // The card says it too, but with another status it is in another tab, and the user may have left or scrolled away.
+      if (!offer.old.status && card && onScreen(card)) return;
       const alert = await this.alerts.create({ header: title, message: problem, buttons: ['OK'] });
       await alert.present();
     });
   }
+}
+
+/** A card that is not drawn has no height, at the top of the screen. */
+function onScreen(card: HTMLElement): boolean {
+  const { top, bottom } = card.getBoundingClientRect();
+  return bottom > 0 && top < window.innerHeight;
 }
 
 /**

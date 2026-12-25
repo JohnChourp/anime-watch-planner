@@ -110,7 +110,9 @@ describe('UndoService (B1.6)', () => {
   };
   const now = (id = 1) => list.entries()!.find((item) => item.id === id)!;
   /** A card on the screen. */
-  const card = { getClientRects: () => [{}] } as unknown as HTMLElement;
+  const cardAt = (top: number, bottom: number) =>
+    ({ getBoundingClientRect: () => ({ top, bottom }) }) as unknown as HTMLElement;
+  const card = cardAt(300, 380);
   /** As the card does it: the count shown before the tap goes along. */
   const step = (by: 1 | -1, id = 1, status?: ListStatus) => {
     const from = list.shownProgress(now(id));
@@ -455,10 +457,13 @@ describe('UndoService (B1.6)', () => {
       expect(store.needsRefresh).toBe(true); // The answer may have been lost: the next start reads the whole list.
     });
 
-    it('says so in a window too when the card is not on the screen', async () => {
+    it.each([
+      ['on another page', cardAt(0, 0)],
+      ['scrolled up', cardAt(-120, -40)],
+      ['scrolled down', cardAt(window.innerHeight + 10, window.innerHeight + 90)],
+    ])('says so in a window too when the card is %s', async (_where, away) => {
       await start(entry(1));
-      const gone = { getClientRects: () => [] } as unknown as HTMLElement;
-      await undo.track('Title 1', (saved) => list.changeProgress(1, 10, undefined, saved), { from: 9, card: gone });
+      await undo.track('Title 1', (saved) => list.changeProgress(1, 10, undefined, saved), { from: 9, card: away });
       fail = () => Response.json({}, { status: 503 });
       await press();
       await vi.waitFor(() => expect(alerts).toHaveLength(1));
