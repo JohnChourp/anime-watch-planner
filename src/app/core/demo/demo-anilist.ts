@@ -2,6 +2,7 @@ import type { ListDate, ListStatus } from '../list/anilist-list';
 
 import { demoEntries, demoMedia, listDate, type DemoEntry, type DemoMedia } from './demo-list';
 import { DEMO_VIEWER } from './demo-session';
+import { demoDetails } from './demo-summaries';
 
 interface Variables {
   id?: number;
@@ -52,6 +53,10 @@ export class DemoAniList {
       return { Page: { pageInfo: { hasNextPage: false }, mediaList } };
     }
     if (query.includes('media(search')) return { Page: { media: this.search(variables.search ?? '') } };
+    if (query.includes('Media(id')) {
+      const media = this.media.get(variables.id ?? NaN);
+      return media ? { Media: demoDetails(media) } : null;
+    }
     return query.includes('Viewer') ? { Viewer: DEMO_VIEWER } : null;
   }
 

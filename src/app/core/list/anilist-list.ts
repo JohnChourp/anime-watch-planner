@@ -2,6 +2,8 @@ import { anilistGate, type GateOptions } from '../anilist/anilist-gate';
 import { UnauthorizedError } from '../auth/anilist-viewer';
 import { ANILIST } from '../auth/anilist.config';
 
+import { plainText } from './plain-text';
+
 /** AniList list statuses; the app's six states map 1:1 to them. */
 export const LIST_STATUSES = ['CURRENT', 'PLANNING', 'COMPLETED', 'DROPPED', 'PAUSED', 'REPEATING'] as const;
 export type ListStatus = (typeof LIST_STATUSES)[number];
@@ -66,6 +68,15 @@ export interface Relation {
     episodes: number | null;
     startDate: ListDate | null;
   };
+}
+
+/** What only the anime's own page shows (B1.2). The list never asks for it: it would make every full refresh larger. */
+export interface MediaDetails {
+  /** The summary as plain text; empty when AniList has none. */
+  summary: string;
+  /** The main studios, most often one. */
+  studios: string[];
+  endDate: ListDate | null;
 }
 
 /** AniList answered 429: too many requests, after the gate's one retry when the caller asked for it. */
@@ -152,6 +163,16 @@ const SEARCH_QUERY = `query ($search: String, $perPage: Int) {
   }
 }`;
 
+/** One anime, asked for when its page opens (B1.2): 804 bytes for Frieren, measured 2026-12-10. */
+const DETAILS_QUERY = `query ($id: Int) {
+  Media(id: $id, type: ANIME) {
+    id
+    description(asHtml: false)
+    endDate { year month day }
+    studios(isMain: true) { nodes { name } }
+  }
+}`;
+
 type RawMedia = NonNullable<RawEntry['media']>;
 
 interface RawEntry {
@@ -194,6 +215,15 @@ interface RawRelation {
     episodes: number | null;
     title: { romaji: string | null; english: string | null } | null;
     startDate: ListDate | null;
+  } | null;
+}
+
+interface DetailsData {
+  Media?: {
+    id: number;
+    description: string | null;
+    endDate: ListDate | null;
+    studios: { nodes: ({ name: string | null } | null)[] | null } | null;
   } | null;
 }
 
@@ -391,6 +421,24 @@ export async function searchAnime(
     throw new Error('AniList returned an incomplete search.');
   }
   return media.filter((item): item is RawMedia => !!item).map(toMedia);
+}
+
+/** The summary, the main studios and the end date of one anime (B1.2). One call. Throws like fetchList. */
+export async function fetchDetails(
+  accessToken: string,
+  mediaId: number,
+  fetchFn: typeof fetch = fetch,
+  options: GateOptions = {},
+): Promise<MediaDetails> {
+  const media = (await post<DetailsData>(accessToken, DETAILS_QUERY, { id: mediaId }, fetchFn, options)).Media;
+  if (media?.id !== mediaId) {
+    throw new Error('AniList returned a different anime.');
+  }
+  return {
+    summary: plainText(media.description ?? ''),
+    studios: (media.studios?.nodes ?? []).map((studio) => studio?.name).filter((name): name is string => !!name),
+    endDate: media.endDate,
+  };
 }
 
 /**

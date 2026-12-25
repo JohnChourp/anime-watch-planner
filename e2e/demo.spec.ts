@@ -27,6 +27,14 @@ test('the demo shows every page without an account and sends nothing to AniList'
   await expect(page.locator('.sorted')).toContainText('Air date: ');
   await page.getByRole('button', { name: 'Clear filters' }).click();
 
+  // The page of an anime has a made-up summary, and no way to AniList, which does not have it (B1.2).
+  await page.getByRole('link', { name: 'About Moss Kingdom Couriers' }).click();
+  await expect(page.getByText('letters are learned by heart')).toBeVisible();
+  await expect(page.getByText('Demo Studio')).toBeVisible();
+  await expect(page.getByText('This anime is made up for the demo.')).toBeVisible();
+  await expect(page.getByText('Open in AniList')).toHaveCount(0);
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+
   await page.getByRole('link', { name: 'What to watch next' }).click();
   const main = page.getByRole('article', { name: 'Main pick' });
   await expect(main).toBeVisible();

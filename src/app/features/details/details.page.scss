@@ -1,0 +1,138 @@
+.anime {
+  width: min(100%, 36rem);
+  margin: 0 auto;
+  padding: var(--app-space-4);
+}
+
+// With large text the title goes under the cover, and a value under its name.
+header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-4);
+
+  div {
+    flex: 1 1 8rem;
+  }
+
+  p {
+    margin: var(--app-space-1) 0 0;
+    color: var(--ion-color-medium);
+    font-size: var(--app-font-caption);
+  }
+}
+
+.cover {
+  flex: none;
+  width: 120px;
+  height: 170px;
+  border-radius: var(--app-radius-m);
+  background: var(--ion-color-light);
+  object-fit: cover;
+}
+
+h1 {
+  margin: 0;
+  font-size: var(--app-font-title);
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  margin: var(--app-space-5) 0 var(--app-space-2);
+  font-size: var(--app-font-body);
+  font-weight: 700;
+}
+
+// Room for 5 lines and "More" from the start, so what is under them stays where it is when the summary comes.
+.summary {
+  min-height: calc(7.5em + var(--app-touch-min));
+  line-height: 1.5;
+
+  p {
+    margin: 0;
+  }
+
+  button {
+    min-width: var(--app-touch-min);
+    min-height: var(--app-touch-min);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ion-color-primary);
+    font: inherit;
+    font-weight: 600;
+    text-align: start;
+  }
+}
+
+.text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  animation: app-fade-up var(--app-motion-medium) var(--app-ease) both;
+
+  &:not(.whole) {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 5;
+  }
+}
+
+.hint,
+.dates,
+.credit,
+dt {
+  color: var(--ion-color-medium);
+}
+
+.hint ion-spinner {
+  width: 1.25em;
+  height: 1.25em;
+  margin-inline-end: var(--app-space-1);
+  vertical-align: middle;
+}
+
+.missing {
+  padding: var(--app-space-6);
+  text-align: center;
+}
+
+dl {
+  display: grid;
+  gap: var(--app-space-2);
+  margin: 0;
+
+  div {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--app-space-3);
+  }
+}
+
+dt {
+  flex: 0 0 8rem;
+}
+
+dd {
+  flex: 1 1 8rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dates,
+.credit {
+  margin: 0 0 var(--app-space-2);
+  font-size: var(--app-font-caption);
+}
+
+.outside {
+  min-height: var(--app-touch-min);
+  margin: var(--app-space-5) 0 0;
+  --border-radius: var(--app-radius-m);
+}
+
+.credit {
+  margin: var(--app-space-3) 0 0;
+  text-align: center;
+}

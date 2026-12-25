@@ -36,7 +36,7 @@ import { AppDataService } from '../../core/data/app-data.service';
 import { isDemo } from '../../core/demo/demo-session';
 import type { ListEntry, ListStatus } from '../../core/list/anilist-list';
 import { backlog, backlogLabel, BACKLOG_STATUSES, paceLabel, watchPace } from '../../core/list/backlog';
-import { groupFranchises, type FranchiseItem } from '../../core/list/franchise';
+import { groupFranchises, leftOutTag, type FranchiseItem } from '../../core/list/franchise';
 import { compareBy, filterLabel, isFiltering, matchesFilter, NO_FILTER, sortLabel } from '../../core/list/list-order';
 import { matchesWords, searchText, searchWords, titleSearchText } from '../../core/list/list-search';
 import { ListViewService } from '../../core/list/list-view.service';
@@ -541,14 +541,6 @@ function statusLabel(status: ListStatus): string {
 
 function itemName(item: FranchiseItem, name: (title: Title) => string | null): string {
   return name(item.title) || `Anime #${item.mediaId}`;
-}
-
-/**
- * "Recap" or "Filler": names the role only, whether or not the user leaves them out of the plan (CT-1, a setting since
- * task 5.6); the other roles are not named on the list.
- */
-function leftOutTag(role: FranchiseItem['role']): string {
-  return role === 'recap' ? 'Recap' : role === 'filler' ? 'Filler' : '';
 }
 
 /** "Season 2 (TV)", "Chronicle (Movie, recap)": a piece of the franchise the list does not have. */

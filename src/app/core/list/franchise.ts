@@ -155,6 +155,14 @@ function roleOf(node: Node, recaps: Set<number>, mains: Set<number>, sides: Set<
 }
 
 /**
+ * "Recap" or "Filler": names the role only, whether or not the user leaves them out of the plan (CT-1, a setting since
+ * task 5.6); the other roles are not named on the list.
+ */
+export function leftOutTag(role: ContentRole | null): string {
+  return role === 'recap' ? 'Recap' : role === 'filler' ? 'Filler' : '';
+}
+
+/**
  * A damaged file may hold broken relations: only well-formed ones count, so the screen never reads a missing title.
  * An entry left with none stays on its own.
  */

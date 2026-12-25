@@ -75,6 +75,8 @@ async function open(page: Page, entries: ReturnType<typeof entry>[]) {
 const card = (page: Page, title: string) =>
   page.locator('app-anime-card').filter({ has: page.locator('.title').getByText(title, { exact: true }) });
 const main = (page: Page, title: string) => card(page, title).locator('.card-main');
+/** All of what can be swiped: the cover at its left end (B1.2), the title and +1. */
+const row = (page: Page, title: string) => card(page, title).locator('.card-row');
 const plus = (page: Page, title: string) =>
   page.getByRole('button', { name: `Watched one more episode of ${title}`, exact: true });
 const message = (page: Page) => page.locator('ion-toast.undo');
@@ -130,12 +132,13 @@ for (const [from, x] of [
 ] as const) {
   test(`a whole swipe to the right from the ${from} is one +1, and not a tap`, async ({ page }) => {
     const anilist = await open(page, [entry(1, 'Alpha'), entry(2, 'Bravo')]);
-    await swipe(page, main(page, 'Alpha'), (await half(page, 'Alpha')) + 4, x);
+    await swipe(page, row(page, 'Alpha'), (await half(page, 'Alpha')) + 4, x);
     await expect(message(page).getByRole('status')).toHaveText('AlphaEpisode 5 → 6');
     await quiet(page);
     expect(anilist.writes).toEqual([{ id: 100, progress: 6 }]);
     expect(await felt(page)).toEqual([[20]]);
     await expect(main(page, 'Alpha')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page).toHaveURL(/\/home$/);
     expect(await moved(page, 'Alpha')).toBe(0);
     await expect(behind(page, 'Alpha')).toHaveCount(0);
 
@@ -148,26 +151,27 @@ for (const [from, x] of [
 test('a shorter swipe, one pulled back, one the phone takes over and a scroll do nothing', async ({ page }) => {
   const anilist = await open(page, many());
   const title = main(page, 'Title 02');
+  const whole = row(page, 'Title 02');
   const enough = (await half(page, 'Title 02')) + 30;
 
-  await swipe(page, title, enough - 36, 20);
-  await swipe(page, title, 36 - enough, 230);
+  await swipe(page, whole, enough - 36, 20);
+  await swipe(page, whole, 36 - enough, 230);
 
   const touch = await finger(page);
-  await touch.down(title, 20);
+  await touch.down(whole, 20);
   await touch.move(enough);
   await expect(behind(page, 'Title 02')).toHaveClass(/counts/);
   await touch.move(-60);
   await expect(behind(page, 'Title 02')).not.toHaveClass(/counts/);
   await touch.up();
 
-  await touch.down(title, 20);
+  await touch.down(whole, 20);
   await touch.move(enough);
   await touch.cancel();
   await expect.poll(() => moved(page, 'Title 02')).toBe(0);
 
   const before = (await title.boundingBox())!.y;
-  await swipe(page, title, 12, 20, -160);
+  await swipe(page, whole, 12, 20, -160);
   await expect.poll(async () => (await title.boundingBox())!.y).toBeLessThan(before - 80);
 
   await quiet(page);
@@ -181,7 +185,7 @@ test('a shorter swipe, one pulled back, one the phone takes over and a scroll do
 
 test('with a mouse, where the browser makes a click of a drag too, a swipe is still not a tap', async ({ page }) => {
   const anilist = await open(page, [entry(1, 'Alpha')]);
-  const box = (await main(page, 'Alpha').boundingBox())!;
+  const box = (await row(page, 'Alpha').boundingBox())!;
   const drag = async (from: number, dx: number) => {
     await page.mouse.move(from, box.y + 40);
     await page.mouse.down();
@@ -201,7 +205,7 @@ test('with a mouse, where the browser makes a click of a drag too, a swipe is st
 
 test('the page does not scroll under a swipe, and scrolls again after it', async ({ page }) => {
   await open(page, many());
-  const title = main(page, 'Title 03');
+  const title = row(page, 'Title 03');
   const before = (await title.boundingBox())!.y;
   const touch = await finger(page);
   await touch.down(title, 20);
@@ -233,8 +237,8 @@ test('a swipe to the right that starts on the +1 button does nothing; a tap on i
 test('two swipes in a row both count, and Undo takes back the last', async ({ page }) => {
   const anilist = await open(page, [entry(1, 'Alpha')]);
   const enough = (await half(page, 'Alpha')) + 4;
-  await swipe(page, main(page, 'Alpha'), enough, 20);
-  await swipe(page, main(page, 'Alpha'), enough, 20);
+  await swipe(page, row(page, 'Alpha'), enough, 20);
+  await swipe(page, row(page, 'Alpha'), enough, 20);
   await expect(card(page, 'Alpha').getByText('7 / 12')).toBeVisible();
   await expect(message(page).getByRole('status')).toHaveText('AlphaEpisode 6 → 7');
   expect(anilist.writes.at(-1)).toEqual({ id: 100, progress: 7 });
@@ -244,7 +248,7 @@ test('two swipes in a row both count, and Undo takes back the last', async ({ pa
 test('on the last episode the swipe asks as the button does, and Completed is felt more', async ({ page }) => {
   const anilist = await open(page, [entry(1, 'Alpha', { progress: 11, score: 7 }), entry(2, 'Bravo')]);
   const enough = (await half(page, 'Alpha')) + 4;
-  await swipe(page, main(page, 'Alpha'), enough, 20);
+  await swipe(page, row(page, 'Alpha'), enough, 20);
   const question = page.locator('ion-alert').filter({ hasText: 'Mark as Completed?' });
   await expect(question).toBeVisible();
   expect(anilist.writes).toEqual([]);
@@ -257,7 +261,7 @@ test('on the last episode the swipe asks as the button does, and Completed is fe
   // All its episodes are watched: +1 is off, and so is the swipe.
   await page.locator('ion-segment-button', { hasText: 'Completed' }).click();
   const touch = await finger(page);
-  await touch.down(main(page, 'Alpha'), 20);
+  await touch.down(row(page, 'Alpha'), 20);
   await touch.move(enough);
   expect(await moved(page, 'Alpha')).toBe(0);
   await touch.up();
@@ -280,13 +284,13 @@ test('a swipe to the left opens the statuses, and only a new one is written', as
   await sheet(page).getByRole('button', { name: 'Cancel' }).click();
   await expect(sheet(page)).toHaveCount(0);
 
-  await swipe(page, main(page, 'Alpha'), enough, 230);
+  await swipe(page, row(page, 'Alpha'), enough, 230);
   await sheet(page).getByRole('button', { name: 'Watching', exact: true }).click();
   await expect(sheet(page)).toHaveCount(0);
   await quiet(page);
   expect(anilist.writes).toEqual([]);
 
-  await swipe(page, main(page, 'Alpha'), enough, 230);
+  await swipe(page, row(page, 'Alpha'), enough, 230);
   await sheet(page).getByRole('button', { name: 'Paused' }).click();
   await expect(message(page).getByRole('status')).toHaveText('AlphaMoved to Paused');
   await expect(page.locator('.cards')).toHaveAttribute('aria-label', 'Watching');
@@ -297,7 +301,7 @@ test('a swipe to the left opens the statuses, and only a new one is written', as
 
 test('"Completed" from the sheet asks for a score, and one Undo takes both back', async ({ page }) => {
   const anilist = await open(page, [entry(1, 'Alpha'), entry(2, 'Bravo')]);
-  await swipe(page, main(page, 'Alpha'), -(await half(page, 'Alpha')) - 4, 230);
+  await swipe(page, row(page, 'Alpha'), -(await half(page, 'Alpha')) - 4, 230);
   await sheet(page).getByRole('button', { name: 'Completed' }).click();
   await page.locator('ion-modal.score-sheet').getByRole('button', { name: 'Score 8', exact: true }).click();
   await expect(message(page).getByRole('status')).toHaveText('AlphaMoved to Completed · Score 8');
@@ -312,7 +316,7 @@ test('a status that was not saved is said on its closed card, and can be sent ag
   const anilist = await open(page, [entry(1, 'Alpha'), entry(2, 'Bravo')]);
   const enough = -(await half(page, 'Alpha')) - 4;
   anilist.broken = true;
-  await swipe(page, main(page, 'Alpha'), enough, 230);
+  await swipe(page, row(page, 'Alpha'), enough, 230);
   await sheet(page).getByRole('button', { name: 'Dropped' }).click();
   const problem = page.getByRole('alert').filter({ hasText: 'Could not confirm the change' });
   await expect(card(page, 'Alpha').getByRole('alert')).toHaveText(/^\s*Alpha — Could not confirm the change/);
@@ -325,7 +329,7 @@ test('a status that was not saved is said on its closed card, and can be sent ag
   await expect(problem).toHaveCount(1);
 
   anilist.broken = false;
-  await swipe(page, main(page, 'Alpha'), enough, 230);
+  await swipe(page, row(page, 'Alpha'), enough, 230);
   await sheet(page).getByRole('button', { name: 'Watching', exact: true }).click();
   await expect.poll(() => anilist.writes).toEqual([{ id: 100, status: 'CURRENT' }]);
   await expect(problem).toHaveCount(0);
@@ -343,7 +347,7 @@ test('before the app has reached AniList the sheet opens with its choices off, a
   await page.reload();
   await expect(plus(page, 'Alpha')).toBeDisabled();
   const enough = (await half(page, 'Alpha')) + 4;
-  await swipe(page, main(page, 'Alpha'), enough, 20);
+  await swipe(page, row(page, 'Alpha'), enough, 20);
   await swipe(page, plus(page, 'Alpha'), -enough); // A button that is off lets the swipe through too.
   await expect(sheet(page).getByText('AniList cannot be reached yet')).toBeVisible();
   await expect(sheet(page).locator('[aria-pressed]:disabled')).toHaveCount(6);
@@ -358,23 +362,23 @@ test('an open card and the results of the search swipe too', async ({ page }) =>
   const enough = (await half(page, 'Alpha')) + 4;
   await main(page, 'Alpha').tap();
   await expect(main(page, 'Alpha')).toHaveAttribute('aria-expanded', 'true');
-  await swipe(page, main(page, 'Alpha'), -enough, 230);
+  await swipe(page, row(page, 'Alpha'), -enough, 230);
   await sheet(page).getByRole('button', { name: 'Paused' }).click();
   // The tab follows an open card, as it does with the buttons.
   await expect(page.locator('.cards')).toHaveAttribute('aria-label', 'Paused');
   await expect(main(page, 'Alpha')).toHaveAttribute('aria-expanded', 'true');
 
   await page.getByRole('searchbox', { name: 'Search your list' }).fill('bravo');
-  await swipe(page, main(page, 'Bravo'), enough, 20);
+  await swipe(page, row(page, 'Bravo'), enough, 20);
   await expect(card(page, 'Bravo').getByText('6 / 12')).toBeVisible();
   await expect.poll(() => anilist.writes.at(-1)).toEqual({ id: 200, progress: 6 });
 
   // The field does not get the focus back after the sheet: the phone would open its keyboard again.
   const field = page.getByRole('searchbox', { name: 'Search your list' });
   await field.tap();
-  await swipe(page, main(page, 'Bravo'), -40, 230); // Too short, so nothing changes.
+  await swipe(page, row(page, 'Bravo'), -40, 230); // Too short, so nothing changes.
   await expect(field).toBeFocused();
-  await swipe(page, main(page, 'Bravo'), -enough, 230);
+  await swipe(page, row(page, 'Bravo'), -enough, 230);
   await sheet(page).getByRole('button', { name: 'Cancel' }).click();
   await expect(sheet(page)).toHaveCount(0);
   await expect(field).not.toBeFocused();
@@ -384,7 +388,7 @@ test('under "reduce motion" the row follows the finger and is back at once', asy
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, [entry(1, 'Alpha')]);
   const touch = await finger(page);
-  await touch.down(main(page, 'Alpha'), 20);
+  await touch.down(row(page, 'Alpha'), 20);
   await touch.move(80);
   expect(await moved(page, 'Alpha')).toBeGreaterThan(60);
   await touch.up();

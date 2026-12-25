@@ -18,8 +18,12 @@ connection (HTTPS):
 - **The changes you make:** an anime you add, its status, the episodes you have watched and your score.
   **Undo** sends the values from before a change, which can include the start and finish dates and the number of
   rewatches.
+- **The anime whose page you open:** its number on AniList, to read its summary, studio and end date. AniList is asked
+  once for each anime while the app is open.
 - **What you search for:** the words you type when you search AniList for an anime. Searching your own list stays on
   your device.
+
+**Open in AniList**, on the page of an anime, opens that anime on AniList's website in a browser.
 
 Cover images load from AniList's image servers. As with any website, AniList can see your IP address and basic
 technical details of these requests.
