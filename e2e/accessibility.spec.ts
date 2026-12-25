@@ -171,6 +171,10 @@ test('a page and a window that open put a screen reader on their title', async (
   await page.getByRole('button', { name: 'Watched one more episode of First Part' }).click();
   await page.locator('ion-alert').getByRole('button', { name: 'Completed' }).click();
   await expect.poll(focused).toBe('heading Your score?');
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await page.locator('ion-segment-button', { hasText: 'Planning' }).click();
+  await page.getByRole('button', { name: 'Sort & filter' }).click();
+  await expect.poll(focused).toBe('heading Sort & filter');
 });
 
 test('the title of a page does not take the focus from a field that is already in use', async ({ page }) => {
@@ -214,6 +218,13 @@ for (const [mode, min] of [
     await page.locator('.card-main').first().click();
     await expect(page.getByRole('button', { name: 'Score 10' })).toBeVisible();
     expect(await smallControls(page, min)).toEqual([]);
+    await page.getByRole('button', { name: 'Sort & filter' }).click();
+    await page.getByRole('button', { name: 'TV', exact: true }).click();
+    expect(await smallControls(page, min)).toEqual([]);
+    await page.getByRole('button', { name: 'Show 1 anime' }).click();
+    await expect(page.locator('app-sort-sheet')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Clear filters' })).toBeVisible();
+    expect(await smallControls(page, min)).toEqual([]);
     await page.getByRole('searchbox').fill('first');
     await expect(page.getByRole('button', { name: 'reset' })).toBeVisible();
     expect(await smallControls(page, min)).toEqual([]);
@@ -249,6 +260,23 @@ for (const [colorScheme, background] of [
     await page.goto('/next');
     await expect(page.getByText('not in your list').first()).toBeVisible();
     expect(await paleTexts(page, 'app-next ion-content', background)).toEqual([]);
+  });
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the list and its Sort & filter sheet read well in ${colorScheme} (B1.3)`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await page.goto('/');
+    const button = page.getByRole('button', { name: 'Sort & filter' });
+    await button.click();
+    await page.getByRole('button', { name: 'Last change' }).click();
+    await page.getByRole('button', { name: 'TV', exact: true }).click();
+    const background = colorScheme === 'light' ? [255, 255, 255] : [18, 18, 18];
+    expect(await paleTexts(page, 'app-sort-sheet', background)).toEqual([]);
+    await page.getByRole('button', { name: 'Show 1 anime' }).click();
+    await expect(page.locator('app-sort-sheet')).toBeHidden();
+    await expect(page.getByText('1 of 1 · TV')).toBeVisible();
+    expect(await paleTexts(page, 'app-home .editor', background)).toEqual([]);
   });
 }
 

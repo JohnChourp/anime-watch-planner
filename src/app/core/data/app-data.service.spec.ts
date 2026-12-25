@@ -6,6 +6,7 @@ import { Share } from '@capacitor/share';
 
 import { AuthPlatform } from '../auth/auth-platform';
 import { AuthService } from '../auth/auth.service';
+import { ListViewService } from '../list/list-view.service';
 import { ListService } from '../list/list.service';
 import { ContentMarksService } from '../next/content-marks.service';
 import { DeferralService } from '../next/deferral.service';
@@ -358,6 +359,20 @@ describe('AppDataService, delete data on this phone (6.2)', () => {
     expect(before).toContain('deferrals-7.json');
     expect([...cache]).toEqual(exports);
     expect(signIn.signOut).toHaveBeenCalledOnce();
+  });
+
+  it('deletes the order of the tabs too, and leaves it out of an export (B1.3)', async () => {
+    disk.set('list-order-7.json', JSON.stringify({ version: 1, orders: { COMPLETED: 'score' } }));
+    const service = await setup();
+    const view = TestBed.inject(ListViewService);
+    expect(view.orders()).toEqual({ COMPLETED: 'score' });
+    expect(Object.keys(exported(service).files)).toEqual(['deferrals', 'content-marks', 'rule-settings', 'feedback']);
+    await service.deleteAll();
+    expect(disk.has('list-order-7.json')).toBe(false);
+    account.set(7);
+    TestBed.tick();
+    await settle();
+    expect(view.orders()).toEqual({});
   });
 
   it('shows and saves nothing old when the same account signs in again', async () => {

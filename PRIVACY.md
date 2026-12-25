@@ -32,8 +32,8 @@ delete it: in the demo, **Delete data on this phone** deletes the demo's data on
 ## What stays on your device
 
 - A copy of your list, with your AniList user id and name, so the app opens fast and without a network.
-- Your deferrals, your marks (main story, side story, recap, filler), your rules and your "Not for me" answers. The
-  names of these files include your AniList user id.
+- Your deferrals, your marks (main story, side story, recap, filler), your rules, your "Not for me" answers and the order
+  you chose for each tab of your list. The names of these files include your AniList user id.
 - The sign-in token, in the secure storage of iOS or Android.
 - Cover images, which the app's web view may keep for a while, like a browser.
 
@@ -56,13 +56,14 @@ described above, or in a file you export and send yourself.
 ## How long data is kept, and how to delete it
 
 - **Delete data on this phone**, on the Rules page, signs you out and deletes everything the app saved on your device,
-  for every AniList account used there: the list, deferrals, marks, rules, "Not for me" answers, the copies from an
-  export or import, and the sign-in token. Cover images may stay in the app's web view for a while.
+  for every AniList account used there: the list, deferrals, marks, rules, "Not for me" answers, the order of your tabs,
+  the copies from an export or import, and the sign-in token. Cover images may stay in the app's web view for a while.
 - **AniList's sign-in page may still remember you** after a sign-out or a deletion, because it opens in a browser that
   keeps its own cookies. If someone else will use the device, uninstall the app on iPhone, or sign out of AniList in
   your browser on Android.
-- **Sign out** deletes the saved list and the sign-in token from your device. Your deferrals, marks, rules and "Not for
-  me" answers stay, so they are there when you sign in again. The copies from an export or import stay too.
+- **Sign out** deletes the saved list and the sign-in token from your device. Your deferrals, marks, rules, "Not for me"
+  answers and the order of your tabs stay, so they are there when you sign in again. The copies from an export or import
+  stay too.
 - **Uninstalling the app** deletes all its files, these copies included. The system may clear the temporary files
   earlier. On iPhone, the system can keep the sign-in token in the Keychain after an uninstall, so **sign out first**.
 - **On Android** you can also use Settings → Apps → Anime Planner for AniList → Storage → Clear data.

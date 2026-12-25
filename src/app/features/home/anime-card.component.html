@@ -19,6 +19,9 @@
       @if (order()) {
         <span class="progress order">{{ order() }}</span>
       }
+      @if (sortedBy()) {
+        <span class="progress sorted">{{ sortedBy() }}</span>
+      }
     </span>
   </button>
   <button

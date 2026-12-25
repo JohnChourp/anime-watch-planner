@@ -17,6 +17,16 @@ test('the demo shows every page without an account and sends nothing to AniList'
   await couriers.click();
   await expect(page.getByText('6 / 13')).toBeVisible();
 
+  // Sort and filters work on the made-up list too (B1.3).
+  await page.getByRole('button', { name: 'Sort & filter' }).click();
+  await page.getByRole('button', { name: 'Air date', exact: true }).click();
+  await page.getByRole('button', { name: 'Airing now' }).click();
+  await page.getByRole('button', { name: 'Show 1 anime' }).click();
+  await expect(page.locator('app-sort-sheet')).toBeHidden();
+  await expect(page.getByRole('list', { name: 'Watching' }).locator('.title')).toHaveText('Midnight Ramen Detectives');
+  await expect(page.locator('.sorted')).toContainText('Air date: ');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+
   await page.getByRole('link', { name: 'What to watch next' }).click();
   const main = page.getByRole('article', { name: 'Main pick' });
   await expect(main).toBeVisible();
@@ -55,6 +65,7 @@ test('the demo shows every page without an account and sends nothing to AniList'
   await page.getByRole('button', { name: 'Try the demo' }).click();
   await expect(page.getByText('19 anime · updated today')).toBeVisible();
   await expect(page.getByText('5 / 13')).toBeVisible();
+  await expect(page.getByText('By title')).toBeVisible(); // The order of the first demo is gone too.
   await page.getByRole('link', { name: 'What to watch next' }).click();
   await expect(main.getByText('Moss Kingdom Couriers')).toBeVisible(); // The deferral of the first demo is gone.
 

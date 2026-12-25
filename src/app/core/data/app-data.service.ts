@@ -6,6 +6,7 @@ import { Share } from '@capacitor/share';
 import { AuthPlatform } from '../auth/auth-platform';
 import { AuthService } from '../auth/auth.service';
 import { DEMO_VIEWER, isDemo } from '../demo/demo-session';
+import { LIST_ORDER_STEM, ListViewService } from '../list/list-view.service';
 import { ListService } from '../list/list.service';
 import type { AccountFile } from '../next/account-file';
 import { ContentMarksService } from '../next/content-marks.service';
@@ -25,7 +26,7 @@ const DIR = Directory.LibraryNoCloud;
 const KEYS = ['deferrals', 'content-marks', 'rule-settings', 'feedback'] as const;
 type FileKey = (typeof KEYS)[number];
 /** Every account's files, with their temporary and damaged ones, and the copies an import kept (6.2). */
-const OUR_FILE = new RegExp(`^(?:${KEYS.join('|')}|before-import)-`);
+const OUR_FILE = new RegExp(`^(?:${KEYS.join('|')}|${LIST_ORDER_STEM}|before-import)-`);
 /** The demo's own among them (6.4 Β). */
 const DEMO_FILE = new RegExp(`${OUR_FILE.source}${DEMO_VIEWER.id}[-.]`);
 /** The exported files left in the app's cache folder. */
@@ -76,6 +77,8 @@ export class AppDataService {
     'rule-settings': inject(RuleSettingsService).file as AccountFile<unknown>,
     feedback: inject(FeedbackService).file as AccountFile<unknown>,
   };
+  /** The order of each tab (B1.3): deleted with the rest, but not in an export, which holds what has no other copy. */
+  private readonly listOrder = inject(ListViewService).file;
 
   /** Reads again any file that could not be read (the page calls it each time it opens). */
   retry(): void {
@@ -190,13 +193,13 @@ export class AppDataService {
    */
   async deleteAll(): Promise<void> {
     const demo = isDemo(this.list.userId());
-    await Promise.all(KEYS.map((key) => this.files[key].forget()));
+    await this.forgetAll();
     try {
       await this.deleteFiles(DIR, demo ? DEMO_FILE : OUR_FILE);
       // In a browser an export is a download, so there is nothing in the cache.
       if (!demo && Capacitor.isNativePlatform()) await this.deleteFiles(Directory.Cache, EXPORTED_FILE);
     } catch {
-      await this.whenRead(); // Shows what is still here.
+      await Promise.all([this.whenRead(), this.listOrder.ready()]); // Shows what is still here.
       throw new DataProblem(NOT_DELETED);
     }
     await this.auth.signOut();
@@ -212,9 +215,13 @@ export class AppDataService {
 
   /** Opens the demo (6.4 Β) as new: what an earlier demo saved on this phone goes first. */
   async startDemo(): Promise<void> {
-    await Promise.all(KEYS.map((key) => this.files[key].forget()));
+    await this.forgetAll();
     await this.deleteFiles(DIR, DEMO_FILE).catch(() => undefined); // Made-up data: a leftover does no harm.
     this.auth.startDemo();
+  }
+
+  private async forgetAll(): Promise<void> {
+    await Promise.all([...KEYS.map((key) => this.files[key].forget()), this.listOrder.forget()]);
   }
 
   private async deleteFiles(directory: Directory, ours: RegExp): Promise<void> {
