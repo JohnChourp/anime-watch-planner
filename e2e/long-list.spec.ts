@@ -124,6 +124,30 @@ test('a phone that is turned gets the new heights', async ({ page }) => {
   expect((await scroll(page, -300, 40)).worst).toBeLessThan(2);
 });
 
+test('a card that changes off the screen gets its new height', async ({ page }) => {
+  await open(page);
+  await noHelp(page);
+  const cards = page.locator('app-home .card-main');
+  await cards.nth(2).click();
+  await scroll(page, 700, 6);
+  // Another card is opened, so the one far above closes.
+  await cards.nth(45).click();
+  await expect(cards.nth(2)).toHaveAttribute('aria-expanded', 'false');
+  await page.waitForFunction(() => document.getAnimations().every(({ playState }) => playState === 'finished'));
+  expect((await scroll(page, -300, 20)).worst).toBeLessThan(2);
+});
+
+test('the heights are known again after the phone was turned on another page', async ({ page }) => {
+  await open(page);
+  await page.getByRole('link', { name: 'About Title 001', exact: true }).click();
+  await expect(details(page).getByRole('button', { name: 'List', exact: true })).toBeVisible();
+  await expect(page.locator('app-home')).toBeHidden();
+  await page.setViewportSize({ width: 300, height: 700 });
+  await expect(page.locator('app-home app-anime-card.known')).toHaveCount(0);
+  await details(page).getByRole('button', { name: 'List', exact: true }).click();
+  await expect(page.locator('app-home app-anime-card.known')).toHaveCount(200);
+});
+
 test('back on a scrolled list everything is where it was, and the cover lands on its card', async ({ page }) => {
   await open(page);
   // An open card far above keeps its place too.

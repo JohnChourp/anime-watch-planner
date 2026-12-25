@@ -409,6 +409,7 @@ export class HomePage {
 
   ionViewDidEnter(): void {
     this.away = false;
+    this.motion.knowHeights(); // The list or the phone may have changed meanwhile.
   }
 
   ionViewWillLeave(): void {
@@ -433,13 +434,14 @@ export class HomePage {
       this.list.progressEdits();
       this.list.statusEdits();
       this.list.scoreEdits();
+      this.now(); // "Ep 8 in 2 hours" goes when it has aired.
       const sameView = view === before;
       before = view;
       if (this.away) return;
       const play = this.motion.start();
       const drawn = () => {
+        this.motion.knowHeights(); // First, so the cards slide to where they really stand.
         play(sameView, (anime) => this.whyGone(anime));
-        this.motion.knowHeights();
       };
       afterNextRender(drawn, { injector: this.injector });
     });
