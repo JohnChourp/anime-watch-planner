@@ -14,7 +14,8 @@
       <p class="problem" role="alert">Could not save the order on this device. Try again.</p>
     }
   </fieldset>
-  @if (choices(); as choices) {
+  @let choices = this.choices();
+  @if (choices.formats.length || choices.airing || choices.genres.length) {
     <fieldset>
       <legend>Show only</legend>
       <div class="chips">

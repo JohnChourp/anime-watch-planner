@@ -64,7 +64,7 @@ async function setUp(order?: SortOrder, entries = planned()) {
     unsavedMediaIds: signal(new Set()),
     message: signal<string | null>(null),
     now: signal(1),
-    refresh: vi.fn(async () => undefined),
+    refresh: vi.fn(async (): Promise<void> => undefined),
   };
   const auth = { status: signal('signedIn'), viewer: signal({ id: 7, name: 'me' }), message: signal(null) };
   const dismissed: (() => void)[] = [];
@@ -134,6 +134,7 @@ describe('HomePage orders (B1.3)', () => {
     await view.file.forget(); // As before the file is read.
     show();
     expect(element.querySelector('app-anime-card')).toBeNull();
+    expect(element.querySelector('.arrange')).toBeNull(); // Nor "By title" for a moment.
   });
 
   it('breaks the franchises into cards in the other orders, each with its place and its value', async () => {
@@ -232,6 +233,29 @@ describe('HomePage orders (B1.3)', () => {
     expect(titles()[0]).toBe('Anime 1');
   });
 
+  it('moves nothing after a pull to refresh when a card is open or was touched meanwhile, and offers the sort', async () => {
+    const { page, list, show, titles, answer, offers, element } = await setUp('changed');
+    const pull = async () => {
+      await page.refresh({ target: { complete: async () => undefined } });
+      show();
+    };
+    show(() => page.toggle(300));
+    list.refresh.mockImplementationOnce(async () => answer(1, { updatedAt: 99 }));
+    await pull();
+    expect(titles()[0]).toBe('Anime 2');
+    expect(offers()).toBe(true);
+    show(() => page.toggle(300));
+    list.refresh.mockImplementationOnce(async () => {
+      element.querySelector('app-anime-card .step')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      answer(4, { updatedAt: 100 });
+    });
+    await pull();
+    expect(titles()[0]).toBe('Anime 2');
+    expect(offers()).toBe(true);
+    await pull(); // The next pull, with nothing touched.
+    expect(titles().slice(0, 2)).toEqual(['Anime 4', 'Anime 1']);
+  });
+
   it('keeps title order live: a new anime goes into its group at once', async () => {
     const { list, show, titles, offers } = await setUp();
     show(() =>
@@ -300,7 +324,7 @@ describe('HomePage filters (B1.3)', () => {
     await settle();
     expect(modals.create).toHaveBeenCalledOnce();
     expect(modals.create).toHaveBeenCalledWith(
-      expect.objectContaining({ component: SortSheetComponent, componentProps: { tab: 'PLANNING' } }),
+      expect.objectContaining({ component: SortSheetComponent, componentProps: { tab: 'PLANNING', openCard: null } }),
     );
     dismissed[0]();
     await first;
@@ -311,10 +335,11 @@ describe('HomePage filters (B1.3)', () => {
 });
 
 describe('SortSheetComponent (B1.3)', () => {
-  async function openSheet(tab: ListStatus = 'PLANNING') {
+  async function openSheet(tab: ListStatus = 'PLANNING', openCard: number | null = null) {
     const { view, modals } = await setUp();
     const fixture = TestBed.createComponent(SortSheetComponent);
     fixture.componentInstance.tab = tab;
+    fixture.componentInstance.openCard = openCard;
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     const buttons = () => [...element.querySelectorAll('button')];
@@ -372,9 +397,14 @@ describe('SortSheetComponent (B1.3)', () => {
     expect(modals.dismiss).toHaveBeenCalledOnce();
   });
 
-  it('offers no "Airing now" where nothing airs, and no filter at all in an empty tab', async () => {
+  it('counts the open card too, as the list keeps showing it', async () => {
+    const { tap, buttons } = await openSheet('PLANNING', 100);
+    await tap('Movie');
+    expect(buttons().at(-1)?.textContent?.trim()).toBe('Show 2 anime');
+  });
+
+  it('shows no filter group where there is nothing to choose', async () => {
     const { element } = await openSheet('DROPPED');
-    expect(element.querySelectorAll('.chips button').length).toBe(0);
-    expect(element.querySelector('select')).toBeNull();
+    expect([...element.querySelectorAll('legend')].map((legend) => legend.textContent)).toEqual(['Sort by']);
   });
 });

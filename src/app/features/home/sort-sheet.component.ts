@@ -27,6 +27,8 @@ import { ScreenTitleDirective } from '../../shared/screen-title.directive';
 export class SortSheetComponent {
   /** Set by the modal's componentProps, once: the tab does not change behind the sheet. */
   @Input() tab: ListStatus = 'CURRENT';
+  /** The list keeps showing this card whatever the filter, so it counts in "Show 3 anime". */
+  @Input() openCard: number | null = null;
   private readonly view = inject(ListViewService);
   private readonly list = inject(ListService);
   private readonly modals = inject(ModalController);
@@ -41,7 +43,7 @@ export class SortSheetComponent {
   protected readonly choices = computed(() => filterChoices(this.entries(), this.filter()));
   protected readonly doneLabel = computed(() =>
     this.filtering()
-      ? `Show ${this.entries().filter((entry) => matchesFilter(entry, this.filter())).length} anime`
+      ? `Show ${this.entries().filter((e) => e.id === this.openCard || matchesFilter(e, this.filter())).length} anime`
       : 'Done',
   );
   protected readonly problem = signal(false);

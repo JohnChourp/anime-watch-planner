@@ -268,8 +268,11 @@ export class HomePage {
       left: null,
     }));
   });
-  /** The user is pulling to refresh: the cards are put in order when it ends. */
-  private readonly pulling = signal(false);
+  /**
+   * The user is pulling to refresh: the cards are put in order when it ends. AniList can take a minute, so a touch on a
+   * card ends this at once: the cards then stay where they are, and the page offers the sort.
+   */
+  protected readonly pulling = signal(false);
   /** A new sort would move the cards the user sees, so the page offers it. */
   protected readonly outOfOrder = computed(() => {
     const order = this.order();
@@ -368,7 +371,8 @@ export class HomePage {
 
   /**
    * Back on the page or in the app the cards are put in order once, at that moment, from the list on the device (B1.3).
-   * What AniList answers after that moves no card. With an open card nothing moves either: it could leave the screen.
+   * What AniList answers after that moves no card. With an open card nothing moves either, also after a pull to refresh:
+   * it could leave the screen.
    */
   private sortOnReturn(): void {
     if (this.selectedId() === null) this.sortAgain();
@@ -388,7 +392,7 @@ export class HomePage {
     try {
       const sheet = await this.modals.create({
         component: SortSheetComponent,
-        componentProps: { tab: this.tab() },
+        componentProps: { tab: this.tab(), openCard: this.selectedId() },
         cssClass: 'sort-sheet',
         htmlAttributes: { 'aria-label': 'Sort & filter', role: windowRole() },
         breakpoints: [0, 1],
@@ -449,7 +453,7 @@ export class HomePage {
       const alert = await this.alerts.create({
         header: 'Sign out?',
         message:
-          'Your list stays on AniList. The copy saved on this device is deleted. Your deferrals, marks, rules and feedback stay on this device.',
+          'Your list stays on AniList. The copy saved on this device is deleted. Your deferrals, marks, rules, feedback and the order of your tabs stay on this device.',
         backdropDismiss: false,
         buttons: [
           { text: 'Cancel', role: 'cancel' },
@@ -478,8 +482,8 @@ export class HomePage {
     try {
       await this.list.refresh();
     } finally {
+      if (this.pulling()) this.sortOnReturn();
       this.pulling.set(false);
-      this.sortAgain();
       await event.target.complete();
     }
   }

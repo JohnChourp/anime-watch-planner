@@ -80,7 +80,7 @@
         </ion-segment-button>
         }
       </ion-segment>
-      @if (counts().get(tab())) {
+      @if (order() && counts().get(tab())) {
       <div class="arrange">
         <div #arranged class="arranged" role="status" tabindex="-1">
           <span [class.away]="outOfOrder()">{{ orderLabel() }}</span>
@@ -103,7 +103,7 @@
         }
       </div>
       } @if (order()) {
-      <ul class="cards" [attr.aria-label]="tabLabel()">
+      <ul class="cards" [attr.aria-label]="tabLabel()" (pointerdown)="pulling.set(false)">
         @for (group of groups(); track group.key) {
         <li [class.franchise]="group.many">
           @if (group.many) {

@@ -36,7 +36,7 @@ const entry = (updatedDaysAgo: number, anime: ReturnType<typeof media>, score = 
   media: anime,
 });
 
-/** AniList with a list of five in Watching; `calls` counts what the app asks and `more` is changed there meanwhile. */
+/** AniList with a list of five in Watching; `calls` is what the app asks, `changed` what changes there meanwhile. */
 async function open(page: Page) {
   const entries = [
     entry(5, media(1, 'Alpha', { relations: { edges: [relation('SEQUEL', 2, 'Alpha Two')] } }), 9),
@@ -168,9 +168,17 @@ test('after a short time away the filter stays and no card moves for what AniLis
   await expect(titles(page)).toHaveText(['Alpha Two', 'Charlie', 'Alpha', 'Delta']);
   await expect(page.getByRole('button', { name: 'List updated · Sort again' })).toBeVisible();
 
+  // A network that comes back asks AniList too, and moves no card either.
+  await page.clock.fastForward('15:00');
+  changed.push({ ...entries[4], progress: 7, updatedAt: Math.round(Date.now() / 1000) + 2400 });
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.getByText('7 / 12')).toBeVisible();
+  expect(calls).toEqual(['list', 'changes', 'changes']);
+  await expect(titles(page)).toHaveText(['Alpha Two', 'Charlie', 'Alpha', 'Delta']);
+
   await away(page, true);
   await page.clock.fastForward('01:00:01');
   await away(page, false);
-  await expect(titles(page)).toHaveText(['Alpha', 'Bravo', 'Alpha Two', 'Charlie', 'Delta']);
+  await expect(titles(page)).toHaveText(['Delta', 'Alpha', 'Bravo', 'Alpha Two', 'Charlie']);
   await expect(page.getByText('By last change')).toBeVisible();
 });
