@@ -56,6 +56,24 @@ export class CardMotion {
     };
   }
 
+  /** Once a card has been laid out its height is known, and off the screen it needs no more than that (`home.page.scss`). */
+  knowHeights(): void {
+    const cards = [...this.page.querySelectorAll<HTMLElement>('.cards app-anime-card:not(.known)')];
+    // Without the border, which the browser adds to it.
+    const heights = cards.map((card) => card.getBoundingClientRect().height - (card.offsetHeight - card.clientHeight));
+    cards.forEach((card, i) => {
+      if (heights[i] <= 0) return; // The page is not on the screen.
+      card.style.setProperty('contain-intrinsic-height', `auto ${heights[i]}px`);
+      card.classList.add('known');
+    });
+  }
+
+  /** The phone was turned, so the cards have other heights: all are laid out once more. */
+  forgetHeights(): void {
+    this.page.querySelectorAll('.known').forEach((card) => card.classList.remove('known'));
+    requestAnimationFrame(() => this.knowHeights());
+  }
+
   private moving(): HTMLElement[] {
     return [...this.page.querySelectorAll<HTMLElement>(MOVING)];
   }
