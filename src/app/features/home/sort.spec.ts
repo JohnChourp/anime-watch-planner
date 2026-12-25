@@ -134,7 +134,7 @@ describe('HomePage orders (B1.3)', () => {
     await view.file.forget(); // As before the file is read.
     show();
     expect(element.querySelector('app-anime-card')).toBeNull();
-    expect(element.querySelector('.arrange')).toBeNull(); // Nor "By title" for a moment.
+    expect(element.querySelector('.arrange, .backlog')).toBeNull(); // Nor "By title", nor the time left, for a moment.
   });
 
   it('breaks the franchises into cards in the other orders, each with its place and its value', async () => {
