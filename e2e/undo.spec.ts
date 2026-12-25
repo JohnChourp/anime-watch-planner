@@ -149,7 +149,8 @@ test('stands above a card tapped at the bottom of the screen, so the next quick 
   /** Scrolls until the +1 ends this far from the bottom of the screen. */
   const place = async (fromBottom: number) => {
     await button.evaluate(async (element, room) => {
-      const scroller = await element.closest<HTMLIonContentElement>('ion-content')!.getScrollElement();
+      const content = element.closest<HTMLElement & { getScrollElement(): Promise<HTMLElement> }>('ion-content')!;
+      const scroller = await content.getScrollElement();
       scroller.scrollTop += element.getBoundingClientRect().bottom - (innerHeight - room);
     }, fromBottom);
     return (await button.boundingBox())!;
