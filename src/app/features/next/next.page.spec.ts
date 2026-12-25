@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { Capacitor } from '@capacitor/core';
 import { ActionSheetController, AlertController } from '@ionic/angular';
 
 import type { ListEntry } from '../../core/list/anilist-list';
@@ -301,6 +302,13 @@ describe('NextPage', () => {
     expect(parts().editor()).not.toBeNull();
     expect(parts().message()).toBe('Could not save on this device. Try again.');
   });
+  it('makes the deferral window a group on Android, so TalkBack does not read it in one go (B7.3)', () => {
+    const platform = vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('android');
+    const page = render(jjk());
+    platform.mockRestore();
+    expect(page.querySelector('ion-modal')?.getAttribute('role')).toBe('group');
+  });
+
   it('lists the other suggestions under More suggestions, each with Defer (5.7)', () => {
     const page = render([1, 2, 3, 4, 5, 6].map((id) => testEntry({ id })));
     const more = page.querySelector('[aria-label="More suggestions"]');

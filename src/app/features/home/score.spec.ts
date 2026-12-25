@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Capacitor } from '@capacitor/core';
 import { AlertController, ModalController } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth/auth.service';
@@ -90,6 +91,16 @@ describe('AnimeCardComponent score (B1.1)', () => {
       expect.objectContaining({ component: ScoreSheetComponent, componentProps: { title: 'Bravo' } }),
     );
     expect(list.changeScore).toHaveBeenCalledExactlyOnceWith(1, 8);
+  });
+
+  it('opens as a group on Android, so TalkBack does not read it in one go (B7.3)', async () => {
+    const platform = vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('android');
+    const { card, modals } = setUp();
+    await card['plusOne']();
+    platform.mockRestore();
+    expect(modals.create).toHaveBeenCalledWith(
+      expect.objectContaining({ htmlAttributes: { 'aria-label': 'Your score?', role: 'group' } }),
+    );
   });
 
   it('does not ask when Completed was not saved', async () => {
