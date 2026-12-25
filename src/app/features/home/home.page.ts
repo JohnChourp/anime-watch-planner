@@ -46,6 +46,7 @@ import { ListViewService } from '../../core/list/list-view.service';
 import { ListService } from '../../core/list/list.service';
 import { STATUS_CHOICES } from '../../core/list/status-choices';
 import { ContentMarksService } from '../../core/next/content-marks.service';
+import { heldStatus } from '../../shared/just-completed';
 import { ScreenTitleDirective, windowRole } from '../../shared/screen-title.directive';
 import { SearchbarNameDirective } from '../../shared/searchbar-name.directive';
 
@@ -428,7 +429,8 @@ export class HomePage {
   }
 
   private whyGone(anime: number): Gone {
-    const status = this.list.entries()?.find(({ media }) => media.id === anime)?.status;
+    const entry = this.list.entries()?.find(({ media }) => media.id === anime);
+    const status = entry && heldStatus(entry, this.list);
     if (status === this.tab()) return 'hidden';
     return status === 'COMPLETED' ? 'completed' : 'moved';
   }

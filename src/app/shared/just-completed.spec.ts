@@ -1,8 +1,8 @@
 import { signal } from '@angular/core';
 
-import type { ListStatus } from '../core/list/anilist-list';
+import type { ListEntry, ListStatus } from '../core/list/anilist-list';
 
-import { justCompleted } from './just-completed';
+import { heldStatus, justCompleted } from './just-completed';
 
 describe('justCompleted (B7.4)', () => {
   function setUp(first?: ListStatus) {
@@ -31,5 +31,26 @@ describe('justCompleted (B7.4)', () => {
     change('COMPLETED');
     expect(change('PAUSED')).toBe(false);
     expect(change('COMPLETED')).toBe(true);
+  });
+});
+
+describe('heldStatus (B7.4)', () => {
+  const held = (status: ListStatus, { pending, sent }: { pending?: ListStatus; sent?: ListStatus } = {}) =>
+    heldStatus({ id: 1, status } as ListEntry, {
+      statusEdits: () => new Map(pending ? [[1, { pending }]] : []),
+      progressEdits: () => new Map(sent ? [[1, { status: sent }]] : []),
+    });
+
+  it('is the status AniList holds, also while another one is on its way', () => {
+    expect(held('CURRENT')).toBe('CURRENT');
+    expect(held('CURRENT', { pending: 'COMPLETED' })).toBe('CURRENT');
+    expect(held('CURRENT', { sent: 'COMPLETED' })).toBe('CURRENT');
+    expect(held('COMPLETED')).toBe('COMPLETED');
+    expect(held('COMPLETED', { sent: 'COMPLETED' })).toBe('COMPLETED');
+  });
+
+  it('is the old one from the answer "Completed" that was not asked for, until the app has put it back (4.5)', () => {
+    expect(held('COMPLETED', { sent: 'CURRENT' })).toBe('CURRENT');
+    expect(held('COMPLETED', { pending: 'CURRENT' })).toBe('CURRENT');
   });
 });

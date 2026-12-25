@@ -22,7 +22,7 @@ import { groupFranchises, leftOutTag } from '../../core/list/franchise';
 import { airedLabel, formatLabel } from '../../core/list/list-order';
 import { ListService } from '../../core/list/list.service';
 import { ContentMarksService } from '../../core/next/content-marks.service';
-import { justCompleted } from '../../shared/just-completed';
+import { heldStatus, justCompleted } from '../../shared/just-completed';
 import { ScreenTitleDirective } from '../../shared/screen-title.directive';
 import { AnimeCardComponent } from '../home/anime-card.component';
 
@@ -71,7 +71,10 @@ export class DetailsPage {
   protected readonly now = computed(() => Math.max(this.clock(), this.list.now()));
   protected readonly demo = computed(() => isDemo(this.auth.viewer()?.id));
   protected readonly entry = computed(() => this.list.entries()?.find(({ media }) => media.id === this.mediaId));
-  protected readonly check = justCompleted(() => this.entry()?.status);
+  protected readonly check = justCompleted(() => {
+    const entry = this.entry();
+    return entry && heldStatus(entry, this.list);
+  });
   protected readonly title = computed(() => {
     const { english, romaji } = this.entry()?.media.title ?? {};
     return english || romaji || `Anime #${this.mediaId}`;

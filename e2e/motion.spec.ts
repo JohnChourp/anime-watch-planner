@@ -39,7 +39,7 @@ interface Move {
 }
 
 /** AniList with `entries`; `writes` is what the app sends. The page keeps every movement that starts in code. */
-async function open(page: Page, entries: ReturnType<typeof entry>[], url = '/') {
+async function open(page: Page, entries: ReturnType<typeof entry>[], url = '/', { completesByItself = false } = {}) {
   const writes: { id: number; progress?: number; status?: string }[] = [];
   await page.addInitScript(() => {
     localStorage.setItem(
@@ -75,6 +75,8 @@ async function open(page: Page, entries: ReturnType<typeof entry>[], url = '/') 
       writes.push(variables);
       const saved = entries.find((item) => item.id === id)!;
       Object.assign(saved, fields, { updatedAt: 1_800_000_000 });
+      // As AniList does at the last episode, whatever status was sent.
+      if (completesByItself && fields.progress === saved.media.episodes) saved.status = 'COMPLETED';
       return route.fulfill({ json: { data: { SaveMediaListEntry: saved } } });
     }
     return route.fulfill({ json: { data: { MediaListCollection: { hasNextChunk: false, lists: [{ entries }] } } } });
@@ -225,9 +227,14 @@ test('on iOS the cover follows the swipe from the edge, also when it is let go e
   const large = (await details(page).locator('.cover').boundingBox())!;
   await touch('touchStart', 5);
   await drag(5, 200);
-  const under = (await flying(page).boundingBox())!;
-  expect(under.width).toBeLessThan(large.width - 10);
-  expect(under.width).toBeGreaterThan(48);
+  // Ionic is ready a moment after the finger starts, and hears only of a finger that moves.
+  let x = 200;
+  const widthNow = async () => {
+    await touch('touchMove', (x = x === 200 ? 201 : 200));
+    return (await flying(page).boundingBox())!.width;
+  };
+  await expect.poll(widthNow).toBeLessThan(large.width - 10);
+  expect((await flying(page).boundingBox())!.width).toBeGreaterThan(48);
   await drag(200, 30);
   await page.waitForTimeout(200);
   await touch('touchEnd');
@@ -314,6 +321,24 @@ test('an anime that is Completed gets a ✓ where it stands, then the others clo
   await still(page);
   expect(Math.abs((await card(page, 3).boundingBox())!.y - second!.y)).toBeLessThan(1);
   expect(third!.y).toBeGreaterThan(second!.y);
+});
+
+test('"Not now" on the last episode shows no ✓, though AniList answers Completed for a moment (4.5)', async ({
+  page,
+}) => {
+  const entries = many(3);
+  entries[1].progress = 11;
+  await open(page, entries, '/', { completesByItself: true });
+  await page.evaluate(() => {
+    const checks: string[] = [];
+    Object.assign(window, { checks });
+    document.addEventListener('animationstart', ({ animationName }) => checks.push(animationName));
+  });
+  await plus(page, 2).click();
+  await page.locator('ion-alert').getByRole('button', { name: 'Not now' }).click();
+  await expect(page.locator('ion-toast.undo')).toBeVisible();
+  await expect(card(page, 2)).toContainText('12 / 12');
+  expect(await page.evaluate(() => (window as unknown as { checks: string[] }).checks)).not.toContain('app-check');
 });
 
 test('Completed on the page of an anime shows the ✓ on its cover, once', async ({ page }) => {

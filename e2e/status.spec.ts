@@ -44,7 +44,10 @@ async function simulateFullDisk(page: Page, readOnly = false) {
 
 /** Opens the card of a title, on whichever status tab it is (task 4.2 replaced the title picker). */
 async function openCard(page: Page, title: string) {
-  const card = page.locator('.card-main').filter({ has: page.locator('.title').getByText(title, { exact: true }) });
+  // In the list: a card that left it stays beside it as a picture for a moment (B7.4).
+  const card = page
+    .locator('.cards .card-main')
+    .filter({ has: page.locator('.title').getByText(title, { exact: true }) });
   await expect(page.locator('ion-segment')).toBeVisible();
   for (const tab of await page.locator('ion-segment-button').all()) {
     await tab.click();
