@@ -34,14 +34,17 @@ test('the demo shows every page without an account and sends nothing to AniList'
   await page.getByRole('button', { name: 'What next', exact: true }).click();
   await page.getByRole('button', { name: 'List', exact: true }).click();
 
-  await page.getByRole('link', { name: 'Add anime' }).click();
-  await page.getByRole('searchbox', { name: 'Search AniList for an anime' }).fill('planet');
+  // What the list does not have is looked for in the demo, not on AniList.
+  await page.getByRole('searchbox', { name: 'Search your list' }).fill('planet');
+  await page.getByText('Search the demo').click();
+  await expect(page.getByRole('searchbox', { name: 'Search the demo for an anime' })).toHaveValue('planet');
   await page.getByRole('button', { name: 'Quiet Planet Radio' }).click();
   await page.getByRole('button', { name: 'Planning' }).click();
-  await expect(page.getByText('In your list')).toBeVisible();
+  await expect(page.getByText('In your list', { exact: true })).toBeVisible();
   await expect(page.getByText('Added to the demo list.')).toBeVisible();
   await page.getByRole('button', { name: 'List', exact: true }).click();
   await expect(page.getByText('20 anime · updated today')).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search your list' }).fill('');
 
   await page.getByRole('button', { name: /^Moss Kingdom Couriers/ }).click();
   await page.getByRole('button', { name: 'Paused', exact: true }).click();

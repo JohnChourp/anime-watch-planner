@@ -7,9 +7,9 @@
   </ion-toolbar>
   <ion-toolbar>
     <ion-searchbar
-      placeholder="Search AniList"
+      [placeholder]="demo() ? 'Search the demo' : 'Search AniList'"
       appSearchbarName
-      aria-label="Search AniList for an anime"
+      [attr.aria-label]="demo() ? 'Search the demo for an anime' : 'Search AniList for an anime'"
       inputmode="search"
       enterkeyhint="search"
       [debounce]="debounce"

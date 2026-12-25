@@ -65,7 +65,7 @@
       </ul>
       } @else if (auth.viewer()) {
       <ion-button class="elsewhere" fill="outline" routerLink="/search" [queryParams]="{ q: query().trim() }">
-        Search AniList
+        {{ demo() ? 'Search the demo' : 'Search AniList' }}
       </ion-button>
       } } @else {
       <ion-segment
